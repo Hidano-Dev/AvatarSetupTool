@@ -30,7 +30,7 @@ namespace Hidano.AvatarSetupTool.Editor
     }
 
     /// <summary>
-    /// モデルキャプチャの設定。UI (<see cref="ModelCaptureWindow"/>) とロジック
+    /// モデルキャプチャの設定。統合チェックウィンドウの撮影セクションとロジック
     /// (<see cref="ModelCaptureService"/>) の間で受け渡す純粋なデータで、
     /// 将来 CLI から実行する場合もこのクラスを組み立てて
     /// <see cref="ModelCaptureService.Capture"/> へ渡せばよい。

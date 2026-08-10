@@ -210,7 +210,7 @@
   - _Requirements: 3.3, 3.6, 8.4_
   - _Depends: 3.2, 9.1_
 
-- [ ] 10. 最終検証とリリース整合
+- [x] 10. 最終検証とリリース整合
   - 修正: `CHANGELOG.md`、`README.md` (パッケージルート)
   - 全 EditMode テストスイートを実行し、新規・既存の全テストが green であること、削除済みシンボル (ポストプロセッサ・ContextMenu・ApplyFixes・ModelCaptureWindow) への参照が残っていないことを確認する
   - public API が方針どおり最小 (基底クラス・コンテキスト・結果契約・重要度・比較演算子・PropertyRuleCheck・CheckSeverityOverride のみ) であることを確認し、README に外部 asmdef からの参照方法 (references への追加・includePlatforms=Editor) を記載する

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- アバターチェックフレームワークを追加。Update When Offscreen、FBX インポータ設定、テクスチャ `maxTextureSize` の検査、重要度ラベルの上書き、JSON レポート、確認用画像の書き出しを統合チェックウィンドウから利用できるようにした
+
+### Changed
+
+- 本バージョンから FBX / テクスチャの自動変換は行わない。移管先パッケージを導入するまでは手動設定とチェック項目による検出を使用する
+- モデル撮影はチェックウィンドウの画像書き出しセクションへ統合し、撮影ロジック `ModelCaptureService` の公開契約は維持する
+
 ## [0.8.0] - 2026-08-08
 
 ### Fixed
@@ -83,7 +92,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- モデルキャプチャ専用の設定 UI `ModelCaptureWindow` を追加 (Window > Avatar Setup Tool > Model Capture)。撮影対象は Project の FBX / Prefab に加えて、Hierarchy 上で編集中の GameObject も指定可能 (現在の編集状態を複製して撮影)。設定は EditorPrefs に保存され、次回起動時も維持される
+- モデルキャプチャ専用の設定 UI を追加 (Window > Avatar Setup Tool > Model Capture)。撮影対象は Project の FBX / Prefab に加えて、Hierarchy 上で編集中の GameObject も指定可能 (現在の編集状態を複製して撮影)。設定は EditorPrefs に保存され、次回起動時も維持される
 - 解像度を 256〜8192px (高さ基準、4 の倍数) の範囲で選択可能に。プリセット (256/512/1024/2048/4096/8192) とカスタム値に対応。実行前に GPU テクスチャ上限とメモリ使用量を見積もり、超過する場合は撮影せず警告を表示
 - MP4 の回転速度を選択可能に (5 秒 / 10 秒 / 20 秒 / カスタム 1〜300 秒)。デフォルトは 10 秒 / 周 (従来は 6 秒 / 周)
 - 出力ファイル名のワイルドカードに対応 (Unity Recorder と同様の `<Token>` 形式): `<Model>` `<Target>` `<Direction>` `<View>` `<Resolution>` `<Date>` `<Time>` `<Take>`。ファイル名が衝突するパターンには必要なトークンを自動で補完
@@ -91,7 +100,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - 背景を白一色からグレー一色 + グリッド線に変更。主線は 1m 間隔、細線は 10cm 間隔で、床 (y=0) は主線。カメラ固定のためターンテーブル回転中もグリッドは静止する
-- ロジックを UI から分離: `FbxModelCaptureTool` を `ModelCaptureService` (UI 非依存、将来 CLI から `-executeMethod` 等で呼び出し可能) と `ModelCaptureWindow` (EditorWindow) に再構成
+- ロジックを UI から分離: `FbxModelCaptureTool` を `ModelCaptureService` (UI 非依存、将来 CLI から `-executeMethod` 等で呼び出し可能) と EditorWindow に再構成
 - Project ウィンドウの右クリックメニューを出力別 3 項目から「Capture Model Images...」1 項目に統合 (選択アセットを対象にセットしてウィンドウを開く)。出力形式はウィンドウ内で選択する
 
 ## [0.4.0] - 2026-07-26
@@ -148,11 +157,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- FBX の初回インポート時に Mesh の Read/Write Enable と Humanoid リグを自動で有効化する `FbxImportSettingsPostprocessor` を追加
+- FBX の初回インポート時に Mesh の Read/Write Enable と Humanoid リグを自動で有効化するインポート処理を追加
 - Project ウィンドウの右クリックメニューから、FBX を 8 方向 × (全身 / 顔アップ) の計 16 枚の PNG(並行投影・白背景)としてキャプチャする `FbxModelCaptureTool` を追加
 
 ## [0.1.0] - 2026-07-09
 
 ### Added
 
-- FBX インポート時に全 SkinnedMeshRenderer の Update When Offscreen を自動で有効化する `FbxSkinnedMeshPostprocessor` を追加
+- FBX インポート時に全 SkinnedMeshRenderer の Update When Offscreen を自動で有効化するインポート処理を追加
