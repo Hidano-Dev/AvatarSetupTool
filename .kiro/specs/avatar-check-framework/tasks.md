@@ -28,7 +28,7 @@
   - 完了状態: 構築済み GameObject (Animator + Renderer + マテリアル) に対しテクスチャ列挙・Avatar 列挙が期待どおり動作する EditMode テストが green になる
   - _Requirements: 1.4, 6.6_
 
-- [ ] 1.4 チェック定義の抽象基底クラス (ユーザー拡張点) を定義する
+- [x] 1.4 チェック定義の抽象基底クラス (ユーザー拡張点) を定義する
   - 作成: `Editor/Checks/AvatarCheckDefinition.cs`、テスト `Tests/Editor/Checks/AvatarCheckDefinitionTests.cs`
   - ID・表示名・説明・既定重要度 (serialized フィールド + virtual プロパティ) と抽象検査メソッド `Evaluate(CheckContext)` を持つ public 抽象 ScriptableObject を定義する。ビルトイン項目が property override で固定値を返せる構造とする
   - 公開 API 方針を確立する: 本クラスと CheckContext / CheckEvaluation / CheckFinding / CheckSeverity のみ public、他は internal 既定 (design: validate-design Minor 1)
