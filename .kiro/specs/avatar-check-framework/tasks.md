@@ -160,7 +160,7 @@
   - _Requirements: 2.3, 5.3, 5.4, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7_
   - _Depends: 4.4, 5.1, 5.2_
 
-- [ ] 7.3 撮影セクション統合・JSON 書き出し・メニュー差し替えを行う
+- [x] 7.3 撮影セクション統合・JSON 書き出し・メニュー差し替えを行う
   - 修正: `Editor/AvatarCheckWindow.cs`
   - 撮影セクション (7.1) を折りたたみ式セクションとしてウィンドウへ組み込み、検査対象と撮影対象を常に同一とする。ウィンドウ固有状態 (セクション開閉・JSON 出力先) は新キー `Hidano.AvatarSetupTool.AvatarCheck.Window` に EditorJsonUtility で保存する
   - JSON 書き出しボタンを実装する: 直近の実行レポート保持時のみ有効 (未実行時は disabled + 「チェックを実行してください」表示)、SaveFilePanel (既定名 `{対象名}_check_{yyyyMMdd_HHmmss}.json`) → 書き出し → RevealInFinder で出力先提示

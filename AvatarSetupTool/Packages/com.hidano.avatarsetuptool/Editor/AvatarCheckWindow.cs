@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using UnityEditor;
 using UnityEngine;
 
@@ -9,13 +10,23 @@ namespace Hidano.AvatarSetupTool.Editor
     internal sealed class AvatarCheckWindow : EditorWindow
     {
         private const string WindowTitle = "Avatar Check";
+        private const string WindowPrefsKey = "Hidano.AvatarSetupTool.AvatarCheck.Window";
+
+        [Serializable]
+        private sealed class WindowState
+        {
+            public bool checkSectionExpanded = true;
+            public bool captureSectionExpanded = true;
+            public string jsonOutputDirectory = string.Empty;
+        }
 
         private GameObject target;
         private CheckItemCatalog catalog;
         private CheckRunReport report;
         private string validationMessage;
         private Vector2 resultScroll;
-        private bool checkSectionExpanded = true;
+        private readonly WindowState windowState = new WindowState();
+        private CaptureSectionView captureSection;
         private readonly HashSet<string> expandedFindings = new HashSet<string>(StringComparer.Ordinal);
 
         [MenuItem("Tools/Hidano/AvatarSetupTool/Avatar Check")]
@@ -24,9 +35,32 @@ namespace Hidano.AvatarSetupTool.Editor
             GetWindow<AvatarCheckWindow>(WindowTitle);
         }
 
+        [MenuItem("Assets/Avatar Setup Tool/Check Avatar...", false, 1000)]
+        private static void OpenFromAssets()
+        {
+            var window = GetWindow<AvatarCheckWindow>(WindowTitle);
+            window.target = Selection.activeObject as GameObject;
+            window.report = null;
+            window.validationMessage = null;
+            window.Repaint();
+        }
+
+        [MenuItem("Assets/Avatar Setup Tool/Check Avatar...", true)]
+        private static bool ValidateOpenFromAssets()
+        {
+            return Selection.activeObject is GameObject;
+        }
+
         private void OnEnable()
         {
+            LoadWindowState();
+            captureSection = new CaptureSectionView();
             LoadCatalog();
+        }
+
+        private void OnDisable()
+        {
+            SaveWindowState();
         }
 
         private void OnFocus()
@@ -52,9 +86,15 @@ namespace Hidano.AvatarSetupTool.Editor
 
             DrawSummary();
             EditorGUILayout.Space(4f);
-            checkSectionExpanded = EditorGUILayout.Foldout(
-                checkSectionExpanded, "チェック", true, EditorStyles.foldoutHeader);
-            if (checkSectionExpanded)
+            var checkExpanded = EditorGUILayout.Foldout(
+                windowState.checkSectionExpanded, "チェック", true, EditorStyles.foldoutHeader);
+            if (checkExpanded != windowState.checkSectionExpanded)
+            {
+                windowState.checkSectionExpanded = checkExpanded;
+                SaveWindowState();
+            }
+
+            if (windowState.checkSectionExpanded)
             {
                 using (new EditorGUILayout.HorizontalScope())
                 {
@@ -82,9 +122,82 @@ namespace Hidano.AvatarSetupTool.Editor
 
                 if (!string.IsNullOrEmpty(validationMessage))
                     EditorGUILayout.HelpBox(validationMessage, MessageType.Error);
+
+                DrawJsonExport();
             }
 
             DrawResults();
+
+            var captureExpanded = EditorGUILayout.Foldout(
+                windowState.captureSectionExpanded, "画像書き出し", true, EditorStyles.foldoutHeader);
+            if (captureExpanded != windowState.captureSectionExpanded)
+            {
+                windowState.captureSectionExpanded = captureExpanded;
+                SaveWindowState();
+            }
+
+            if (windowState.captureSectionExpanded && captureSection != null)
+                captureSection.OnGUI(target);
+        }
+
+        private void DrawJsonExport()
+        {
+            var canExport = report != null;
+            using (new EditorGUI.DisabledScope(!canExport))
+            {
+                if (GUILayout.Button("JSON レポートを書き出す", GUILayout.Height(26f)))
+                    ExportJsonReport();
+            }
+
+            if (!canExport)
+                EditorGUILayout.HelpBox("チェックを実行してください", MessageType.Info);
+        }
+
+        private void ExportJsonReport()
+        {
+            if (report == null)
+                return;
+
+            var directory = string.IsNullOrEmpty(windowState.jsonOutputDirectory)
+                ? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
+                : windowState.jsonOutputDirectory;
+            var defaultName = $"{SanitizeFileName(report.TargetName)}_check_{DateTime.Now:yyyyMMdd_HHmmss}.json";
+            var outputPath = EditorUtility.SaveFilePanel("JSON レポートを書き出す", directory, defaultName, "json");
+            if (string.IsNullOrEmpty(outputPath))
+                return;
+
+            if (!CheckReportWriter.TryWrite(report, outputPath, out var errorMessage))
+            {
+                EditorUtility.DisplayDialog("JSON レポートの書き出しに失敗しました", errorMessage, "OK");
+                return;
+            }
+
+            windowState.jsonOutputDirectory = Path.GetDirectoryName(outputPath) ?? directory;
+            SaveWindowState();
+            EditorUtility.RevealInFinder(outputPath);
+        }
+
+        private void LoadWindowState()
+        {
+            var json = EditorPrefs.GetString(WindowPrefsKey, string.Empty);
+            if (string.IsNullOrEmpty(json))
+                return;
+
+            try { EditorJsonUtility.FromJsonOverwrite(json, windowState); }
+            catch (Exception exception) { Debug.LogWarning("[AvatarCheck] ウィンドウ状態を読み込めませんでした: " + exception.Message); }
+        }
+
+        private void SaveWindowState()
+        {
+            EditorPrefs.SetString(WindowPrefsKey, EditorJsonUtility.ToJson(windowState));
+        }
+
+        private static string SanitizeFileName(string value)
+        {
+            var name = string.IsNullOrEmpty(value) ? "avatar" : value;
+            foreach (var invalid in Path.GetInvalidFileNameChars())
+                name = name.Replace(invalid.ToString(), "_");
+            return name;
         }
 
         private void LoadCatalog()
