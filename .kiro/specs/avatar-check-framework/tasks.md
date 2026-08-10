@@ -177,7 +177,7 @@
   - _Requirements: 8.2, 8.3, 3.5_
   - _Depends: 7.3_
 
-- [ ] 8.2 (P) 手動一括修正メニューと ApplyFixes を削除する
+- [x] 8.2 (P) 手動一括修正メニューと ApplyFixes を削除する
   - 削除: `Editor/TextureMaxSizeContextMenu.cs` (.meta 含む)、修正: `Editor/TextureMaxSizeValidator.cs`、`Tests/Editor/TextureMaxSizeValidatorTests.cs`
   - `TextureMaxSizeValidator` から `ApplyFixes` と `TextureMaxSizeFixResult` を削除し、`Validate` / `CollectTextureAssetPaths` / progress / report 型は残置する (ビルトインチェックが再利用中)。ApplyFixes 関連テストのみ削除する
   - 両者は同時に削除する (ApplyFixes の参照元は ContextMenu が唯一)
