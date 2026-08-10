@@ -52,7 +52,7 @@
   - _Requirements: 9.2, 9.4, 9.5_
 
 - [ ] 3. ビルトインチェック 3 系統の実装
-- [ ] 3.1 (P) UpdateWhenOffscreen チェックを実装する
+- [x] 3.1 (P) UpdateWhenOffscreen チェックを実装する
   - 作成: `Editor/Checks/UpdateWhenOffscreenCheck.cs`、テスト `Tests/Editor/Checks/UpdateWhenOffscreenCheckTests.cs`
   - ID `com.hidano.avatarsetuptool.update-when-offscreen`・既定重要度「修正推奨」の internal sealed クラス (property override による固定値のコード定義) として実装する
   - 対象配下の全 SkinnedMeshRenderer の updateWhenOffscreen を検査し、無効なオブジェクトを Hierarchy パス + 「Update When Offscreen が無効です」の指摘で報告する
