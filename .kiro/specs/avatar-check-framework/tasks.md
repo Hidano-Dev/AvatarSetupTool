@@ -69,7 +69,7 @@
   - _Boundary: FbxImportSettingsCheck_
   - _Depends: 1.2_
 
-- [ ] 3.3 (P) テクスチャ maxTextureSize チェックを実装する
+- [x] 3.3 (P) テクスチャ maxTextureSize チェックを実装する
   - 作成: `Editor/Checks/TextureMaxSizeCheck.cs`、テスト `Tests/Editor/Checks/TextureMaxSizeCheckTests.cs`
   - ID `com.hidano.avatarsetuptool.texture-max-size`・既定重要度「修正推奨」で、参照テクスチャ一覧を既存 `TextureMaxSizeValidator.Validate` (無変更・progress は null) へ渡し、Issue を「maxTextureSize {現在値} → 最適値 {算出値} ({W}x{H})」形式の指摘へ変換する
   - テクスチャ 0 件の場合は情報指摘付きで合格とする
