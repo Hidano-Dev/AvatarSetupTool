@@ -128,7 +128,7 @@
   - _Depends: 4.3_
 
 - [ ] 6. JSON レポート書き出し
-- [ ] 6.1 JSON レポートのスキーマ定義と書き出しを実装する
+- [x] 6.1 JSON レポートのスキーマ定義と書き出しを実装する
   - 作成: `Editor/Checks/CheckReportWriter.cs`、テスト `Tests/Editor/Checks/CheckReportWriterTests.cs`
   - schemaVersion 1 の JSON スキーマ (design 記載のフィールド構成) を `[Serializable]` internal DTO + `EditorJsonUtility.ToJson(prettyPrint)` で実装する。severity/status は小文字固定文字列、generatedAt は UTC ISO 8601、toolVersion は `PackageInfo.FindForAssembly` 取得、UTF-8 (BOM なし) で書き出す
   - 書き込み失敗は例外を捕捉して理由を返し、呼び出し側 (ウィンドウ) の他機能を妨げない契約とする
