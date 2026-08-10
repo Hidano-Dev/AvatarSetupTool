@@ -1,0 +1,216 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using UnityEditor;
+using UnityEngine;
+
+namespace Hidano.AvatarSetupTool.Editor
+{
+    /// <summary>PropertyRuleCheck が使用する比較演算子です。</summary>
+    public enum RuleComparison
+    {
+        Equal,
+        NotEqual,
+        Less,
+        LessOrEqual,
+        Greater,
+        GreaterOrEqual
+    }
+
+    /// <summary>コンポーネントのシリアライズプロパティを検査するデータ駆動チェックです。</summary>
+    [CreateAssetMenu(menuName = "Avatar Setup Tool/Property Rule Check")]
+    public sealed class PropertyRuleCheck : AvatarCheckDefinition
+    {
+        [SerializeField] private string componentTypeName;
+        [SerializeField] private string propertyPath;
+        [SerializeField] private RuleComparison comparison = RuleComparison.Equal;
+        [SerializeField] private string expectedValue;
+
+        public override CheckEvaluation Evaluate(CheckContext context)
+        {
+            if (context == null)
+                throw new ArgumentNullException(nameof(context));
+
+            var componentType = ResolveComponentType(componentTypeName);
+            var components = context.Root.GetComponentsInChildren(componentType, true);
+            var findings = new List<CheckFinding>();
+
+            for (var i = 0; i < components.Length; i++)
+            {
+                var component = components[i];
+                if (component == null)
+                    continue;
+
+                var serializedObject = new SerializedObject(component);
+                var property = serializedObject.FindProperty(propertyPath);
+                if (property == null)
+                    throw new InvalidOperationException(
+                        "プロパティパスを解決できません: " + propertyPath);
+
+                var actual = ReadValue(property);
+                if (!Compare(actual, expectedValue, property, comparison))
+                {
+                    findings.Add(new CheckFinding(
+                        GetHierarchyPath(component.transform, context.Root.transform),
+                        string.Format(
+                            CultureInfo.InvariantCulture,
+                            "{0} は {1} {2} を満たしません (実際の値: {3})。",
+                            propertyPath,
+                            GetOperatorText(comparison),
+                            expectedValue,
+                            GetValueText(actual))));
+                }
+            }
+
+            return findings.Count == 0 ? CheckEvaluation.Pass() : CheckEvaluation.Fail(findings);
+        }
+
+        private static Type ResolveComponentType(string typeName)
+        {
+            if (string.IsNullOrWhiteSpace(typeName))
+                throw new InvalidOperationException("コンポーネント型名が指定されていません。");
+
+            Type resolved = null;
+            foreach (var type in TypeCache.GetTypesDerivedFrom<Component>())
+            {
+                if (type.FullName == typeName)
+                {
+                    resolved = type;
+                    break;
+                }
+            }
+
+            if (resolved == null || !typeof(Component).IsAssignableFrom(resolved))
+                throw new InvalidOperationException("コンポーネント型を解決できません: " + typeName);
+
+            return resolved;
+        }
+
+        private static object ReadValue(SerializedProperty property)
+        {
+            switch (property.propertyType)
+            {
+                case SerializedPropertyType.Boolean: return property.boolValue;
+                case SerializedPropertyType.Integer: return property.longValue;
+                case SerializedPropertyType.Float: return property.doubleValue;
+                case SerializedPropertyType.Enum: return property.enumValueIndex;
+                case SerializedPropertyType.String: return property.stringValue;
+                default:
+                    throw new InvalidOperationException(
+                        "サポートされていないプロパティ型です: " + property.propertyType);
+            }
+        }
+
+        private static bool Compare(object actual, string expected, SerializedProperty property, RuleComparison comparison)
+        {
+            switch (property.propertyType)
+            {
+                case SerializedPropertyType.Boolean:
+                    if (comparison != RuleComparison.Equal && comparison != RuleComparison.NotEqual)
+                        throw new InvalidOperationException("bool では == と != のみ使用できます。");
+                    return CompareValues((bool)actual, ParseBoolean(expected), comparison);
+                case SerializedPropertyType.Integer:
+                    return CompareValues((long)actual, ParseInteger(expected), comparison);
+                case SerializedPropertyType.Float:
+                    return CompareValues((double)actual, ParseFloat(expected), comparison);
+                case SerializedPropertyType.Enum:
+                    if (comparison != RuleComparison.Equal && comparison != RuleComparison.NotEqual)
+                        throw new InvalidOperationException("enum では == と != のみ使用できます。");
+                    return CompareValues((int)(long)actual, ParseEnum(expected, property), comparison);
+                case SerializedPropertyType.String:
+                    if (comparison != RuleComparison.Equal && comparison != RuleComparison.NotEqual)
+                        throw new InvalidOperationException("string では == と != のみ使用できます。");
+                    return CompareValues((string)actual, expected ?? string.Empty, comparison);
+                default:
+                    throw new InvalidOperationException("サポートされていないプロパティ型です: " + property.propertyType);
+            }
+        }
+
+        private static bool CompareValues<T>(T actual, T expected, RuleComparison comparison) where T : IComparable<T>
+        {
+            var result = actual.CompareTo(expected);
+            switch (comparison)
+            {
+                case RuleComparison.Equal: return result == 0;
+                case RuleComparison.NotEqual: return result != 0;
+                case RuleComparison.Less: return result < 0;
+                case RuleComparison.LessOrEqual: return result <= 0;
+                case RuleComparison.Greater: return result > 0;
+                case RuleComparison.GreaterOrEqual: return result >= 0;
+                default: throw new ArgumentOutOfRangeException(nameof(comparison));
+            }
+        }
+
+        private static bool ParseBoolean(string value)
+        {
+            bool result;
+            if (!bool.TryParse(value, out result))
+                throw new InvalidOperationException("bool の期待値を解釈できません: " + value);
+            return result;
+        }
+
+        private static long ParseInteger(string value)
+        {
+            long result;
+            if (!long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out result))
+                throw new InvalidOperationException("整数の期待値を解釈できません: " + value);
+            return result;
+        }
+
+        private static double ParseFloat(string value)
+        {
+            double result;
+            if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out result))
+                throw new InvalidOperationException("浮動小数点数の期待値を解釈できません: " + value);
+            return result;
+        }
+
+        private static int ParseEnum(string value, SerializedProperty property)
+        {
+            int result;
+            if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out result))
+                return result;
+
+            var names = property.enumDisplayNames;
+            for (var i = 0; i < names.Length; i++)
+            {
+                if (string.Equals(names[i], value, StringComparison.Ordinal))
+                    return i;
+            }
+
+            throw new InvalidOperationException("enum の期待値を解釈できません: " + value);
+        }
+
+        private static string GetOperatorText(RuleComparison value)
+        {
+            switch (value)
+            {
+                case RuleComparison.Equal: return "==";
+                case RuleComparison.NotEqual: return "!=";
+                case RuleComparison.Less: return "<";
+                case RuleComparison.LessOrEqual: return "<=";
+                case RuleComparison.Greater: return ">";
+                case RuleComparison.GreaterOrEqual: return ">=";
+                default: throw new ArgumentOutOfRangeException(nameof(value));
+            }
+        }
+
+        private static string GetValueText(object value)
+        {
+            return Convert.ToString(value, CultureInfo.InvariantCulture);
+        }
+
+        private static string GetHierarchyPath(Transform transform, Transform root)
+        {
+            var names = new List<string>();
+            for (var current = transform; current != null; current = current.parent)
+            {
+                names.Add(current.name);
+                if (current == root)
+                    break;
+            }
+            names.Reverse();
+            return string.Join("/", names.ToArray());
+        }
+    }
+}

@@ -37,7 +37,7 @@
   - _Requirements: 1.1, 1.2, 2.2, 2.4, 5.1_
 
 - [ ] 2. データ駆動ルールチェック (C# 不要の拡張方式)
-- [ ] 2.1 プロパティルールチェックの SO と評価エンジンを実装する
+- [x] 2.1 プロパティルールチェックの SO と評価エンジンを実装する
   - 作成: `Editor/Checks/PropertyRuleCheck.cs` (RuleComparison enum 含む)、テスト `Tests/Editor/Checks/PropertyRuleCheckTests.cs`
   - コンポーネント型名・シリアライズプロパティパス・比較演算子 (==/!=/</<=/>/>=)・期待値文字列をフィールドに持つ public な sealed SO を CreateAssetMenu 付きで定義する
   - TypeCache による型解決 → 対象配下の該当コンポーネント全件取得 → SerializedObject の読み取り専用比較 → 不一致ごとに Hierarchy パス + 実際値/期待値/演算子付きの指摘を生成する評価を実装する (ApplyModifiedProperties は呼ばない)
