@@ -170,7 +170,7 @@
   - _Depends: 6.1, 7.1_
 
 - [ ] 8. 旧機能の削除 (代替機能の動作確認後)
-- [ ] 8.1 AssetImport 系ポストプロセッサと対応テストを削除する
+- [x] 8.1 AssetImport 系ポストプロセッサと対応テストを削除する
   - 削除: `Editor/FbxSkinnedMeshPostprocessor.cs`、`Editor/FbxImportSettingsPostprocessor.cs`、`Editor/TextureImportSettingsPostprocessor.cs`、`Tests/Editor/TextureImportSettingsPostprocessorIntegrationTests.cs` (各 .meta 含む)
   - 削除前にビルトインチェック 3 系統 (タスク 3) が同観点を検査でカバーしていることを確認する (D-2: 観点の欠落なし)
   - 完了状態: インポート時の自動書き換えコードがパッケージから消え、コンパイルと残存全テストが green のまま維持される
