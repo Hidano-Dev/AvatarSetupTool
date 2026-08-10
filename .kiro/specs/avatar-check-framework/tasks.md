@@ -86,7 +86,7 @@
   - _Boundary: CheckSeverityOverride_
   - _Depends: 1.1_
 
-- [ ] 4.2 カタログの全件収集と壊れたアセットの除外を実装する
+- [x] 4.2 カタログの全件収集と壊れたアセットの除外を実装する
   - 作成: `Editor/Checks/CheckItemCatalog.cs`、テスト `Tests/Editor/Checks/CheckItemCatalogTests.cs`
   - `AssetDatabase.FindAssets` (`t:` 基底型検索、searchInFolders 未指定) で Assets + 全パッケージからチェックポイントと上書きアセットを収集する。テスト分離のため検索フォルダを限定できる internal オーバーロード (テスト用シーム) を設ける (design: validate-design Minor 3)
   - ロード失敗 (スクリプト欠落等) または ID が空の項目を除外し、アセットパス付き警告を警告一覧と Console (`[AvatarCheck]` プレフィックス) の両方へ出す
