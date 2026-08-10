@@ -21,7 +21,7 @@
   - 完了状態: 既存の全 EditMode テスト (キャプチャ系含む) が変更なしで green のまま維持される
   - _Requirements: 1.4, 3.3_
 
-- [ ] 1.3 検査対象コンテキストと参照テクスチャ収集を実装する
+- [x] 1.3 検査対象コンテキストと参照テクスチャ収集を実装する
   - 作成: `Editor/Checks/CheckContext.cs`、`Editor/Checks/AvatarTextureCollector.cs`、テスト `Tests/Editor/Checks/CheckContextTests.cs`
   - 検査対象ルート・Avatar 付き Animator 一覧・元アセットパス (シーン対象は null) を公開し、Animator からの元モデルアセット解決 (1.2 のユーティリティへ委譲) と、配下 Renderer のマテリアルが参照する全テクスチャパスの重複除去済み列挙を提供する
   - 変更系 API を一切公開せず、読み取り専用の境界を構造的に表現する
