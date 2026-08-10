@@ -195,7 +195,7 @@
   - _Depends: 7.3_
 
 - [ ] 9. FBX テストフィクスチャと FBX チェック統合テスト
-- [ ] 9.1 (P) 最小バイナリ FBX フィクスチャを整備する 【Research】
+- [x] 9.1 (P) 最小バイナリ FBX フィクスチャを整備する 【Research】
   - 作成: `Tests/Editor/Fixtures/` 配下に数 KB 級の最小バイナリ FBX (単一キューブ、Generic リグで可) + .meta
   - (a) DCC ツールからの最小エクスポート、(b) 既知の最小バイナリ FBX サンプル利用のいずれかで作成し、Unity 6000.3 でインポート可能なことを実機確認する (design: validate-gap Minor 4 の Research タスク)
   - Humanoid 合格系テスト用のボーン付きフィクスチャは初版では必須としない (違反検出側を優先)
