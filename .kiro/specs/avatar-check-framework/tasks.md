@@ -186,7 +186,7 @@
   - _Boundary: TextureMaxSizeValidator, TextureMaxSizeContextMenu_
   - _Depends: 7.3_
 
-- [ ] 8.3 (P) 旧モデルキャプチャウィンドウを削除する
+- [x] 8.3 (P) 旧モデルキャプチャウィンドウを削除する
   - 削除: `Editor/ModelCaptureWindow.cs` (.meta 含む)
   - 統合ウィンドウ (7.3) のメニューと撮影セクションが動作していることを確認した上で削除し、旧メニュー 2 箇所 (`.../Model Capture`・`Assets/.../Capture Model Images...`) を消失させる
   - 完了状態: メニューには新統合ウィンドウの導線のみが残り、撮影機能 (7.1) が退行なく利用できる
