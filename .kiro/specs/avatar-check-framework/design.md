@@ -334,7 +334,7 @@ flowchart TB
 
 - ID・表示名・説明・既定重要度・検査ロジックの契約を定義する。ラベル上書きの解決はカタログの責務であり、本クラスは既定値のみを持つ (4.2)
 - serialized フィールド (`id` / `displayName` / `description` / `defaultSeverity`) を既定実装とし、ビルトイン項目は property override で固定値を返す (アセット不要のコード定義を可能にする)
-- ユーザー派生クラスのスクリプトは Editor コンテキスト (Assets/Editor 配下、または `Hidano.AvatarSetupTool.Editor` を参照する Editor 用 asmdef) に置く必要がある。**公開 API 化方針**: 本クラスと `CheckContext` / `CheckEvaluation` / `CheckFinding` / `CheckSeverity` / `RuleComparison` のみ public とし、他はすべて internal。外部 asmdef からの参照方法 (references に `Hidano.AvatarSetupTool.Editor` を追加、includePlatforms を Editor に限定) はパッケージ README に記載する (validate-gap Minor 3)
+- ユーザー派生クラスのスクリプトは Editor コンテキスト (Assets/Editor 配下、または `Hidano.AvatarSetupTool.Editor` を参照する Editor 用 asmdef) に置く必要がある。**公開 API 化方針**: 本クラスと `CheckContext` / `CheckEvaluation` / `CheckFinding` / `CheckSeverity` / `RuleComparison`、およびユーザーがアセット作成・継承の起点とする 2 つの SO (`PropertyRuleCheck` / `CheckSeverityOverride`) のみ public とし、他はすべて internal (validate-design Minor 1 で統一)。外部 asmdef からの参照方法 (references に `Hidano.AvatarSetupTool.Editor` を追加、includePlatforms を Editor に限定) はパッケージ README に記載する (validate-gap Minor 3)
 
 **Contracts**: Service [x]
 
@@ -534,7 +534,7 @@ internal sealed class CheckItemCatalog
 ```
 
 - **収集 (5.2)**: `AssetDatabase.FindAssets("t:AvatarCheckDefinition")` および `AssetDatabase.FindAssets("t:CheckSeverityOverride")` を searchInFolders 未指定で実行する。これにより Assets と参照中の全パッケージ (ローカル・埋め込み・immutable なリモートパッケージ含む) が対象となる。派生型は `t:` 基底型検索に自動で含まれる
-- **ビルトイン生成 (3.1)**: 3 つのビルトインクラスを `ScriptableObject.CreateInstance` でメモリ上に生成 (`hideFlags = HideFlags.HideAndDontSave`)。アセット化しない
+- **ビルトイン生成 (3.1)**: 3 つのビルトインクラスを `ScriptableObject.CreateInstance` でメモリ上に生成 (`hideFlags = HideFlags.HideAndDontSave`)。アセット化しない。再 Load 時 (ウィンドウの OnEnable/OnFocus/再読み込みボタン) には、旧カタログが保持するビルトインインスタンスを `Object.DestroyImmediate` で破棄してから新カタログを構築し、ドメインリロードまでのインスタンス蓄積を防ぐ (validate-design Minor 2)
 - **壊れたアセットの除外 (5.5)**: GUID からのロード結果が null (スクリプト欠落等)、または `CheckId` が null/空白の項目は除外し、アセットパス付きの警告を `Warnings` へ追加する
 - **ID 重複の決定的解決 (validate-gap 申し送り)**: 項目を「(1) ビルトイン (固定順) → (2) アセット (アセットパスの `StringComparer.Ordinal` 昇順)」に整列し、同一 `CheckId` は先頭 1 件のみ採用する。除外された項目はパス付き警告を出す。**帰結**: ビルトイン ID と同 ID のアセットは常にビルトインが勝ち、アセット同士の重複 (コピー作成等) はパス順で決定的に 1 件へ収束する
 - **上書き競合の決定的解決 (4.5)**: 同一 `TargetCheckId` の上書きが複数ある場合、アセットパスの `StringComparer.Ordinal` 昇順で先頭 1 件を適用し、無視した各アセットを警告する。対象 ID がどの項目とも一致しない上書きは「未解決の上書き」として警告する (適用はしない)
@@ -782,6 +782,8 @@ internal static class AvatarSourceAssetResolver
 - 本フレームワークのログはプレフィックス `[AvatarCheck]`、撮影系は既存の `[AvatarSetupTool]` を維持する。エディタ拡張のためテレメトリは持たない
 
 ## Testing Strategy
+
+**テスト分離性の方針 (validate-design Minor 3)**: `CheckItemCatalog.Load()` は searchInFolders 未指定の全域検索であるため、テスト実行プロジェクトに存在する無関係なチェックアセットの影響を受け得る。カタログ系テストは (a) `Load(string[] searchInFolders)` の internal オーバーロード (テスト用シーム) を設けて一時フォルダに検索範囲を限定するか、(b) 全域 Load の場合は「テストが作成した特定アセットの包含・採用順序のみを検証し、総件数はアサートしない」方針とする。件数系アサーションは (a) のスコープ限定時のみ許可する。
 
 ### Unit Tests (EditMode)
 
