@@ -78,7 +78,7 @@
   - _Boundary: TextureMaxSizeCheck_
 
 - [ ] 4. ラベル上書きと収集カタログ
-- [ ] 4.1 (P) 重要度ラベル上書きアセットを定義する
+- [x] 4.1 (P) 重要度ラベル上書きアセットを定義する
   - 作成: `Editor/Checks/CheckSeverityOverride.cs`、テスト `Tests/Editor/Checks/CheckSeverityOverrideTests.cs`
   - 対象チェック項目 ID と上書き重要度のみを保持する public sealed SO を CreateAssetMenu 付きで定義する。チェック定義基底を継承しない独立 SO とし、検査ロジック・識別子・表示名には構造的に干渉できないようにする
   - 完了状態: アセット作成 → ID と重要度の読み取りができ、`t:AvatarCheckDefinition` 検索に混入しないことを検証するテストが green になる
