@@ -7,7 +7,7 @@
 ## タスク一覧
 
 - [ ] 1. コアモデルと共有基盤の構築
-- [ ] 1.1 重要度 3 段階と検査結果の値契約を定義する
+- [x] 1.1 重要度 3 段階と検査結果の値契約を定義する
   - 作成: `Editor/Checks/CheckSeverity.cs`、`Editor/Checks/CheckEvaluation.cs`、テスト `Tests/Editor/Checks/CheckEvaluationTests.cs`
   - 修正必須・修正推奨・情報の 3 段階の重要度 (public enum) と、赤 `#E5534B` / 黄 `#D4A72C` / グレー `#8B949E` の表示色対応 (internal な UI ヘルパー) を定義する
   - 指摘対象パスと利用者向けメッセージを持つ検査指摘 (CheckFinding) と、合否 + 指摘一覧を持つ検査結果 (CheckEvaluation) を public な不変契約として定義する。不合格は 1 件以上の指摘を必須とする
