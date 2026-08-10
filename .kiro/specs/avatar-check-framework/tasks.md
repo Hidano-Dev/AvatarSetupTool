@@ -110,7 +110,7 @@
   - _Requirements: 4.3, 4.4, 4.5_
 
 - [ ] 5. 実行エンジンと一時インスタンス管理
-- [ ] 5.1 アセット指定時の一時インスタンス管理を実装する
+- [x] 5.1 アセット指定時の一時インスタンス管理を実装する
   - 作成: `Editor/Checks/TemporaryAvatarInstance.cs`、テスト `Tests/Editor/Checks/TemporaryAvatarInstanceTests.cs`
   - `EditorSceneManager.NewPreviewScene` + `PrefabUtility.InstantiatePrefab(asset, scene)` でプレハブ/FBX アセットをプレビューシーンへ展開する IDisposable クラスを実装する。開いているシーンを汚さず Dirty 化しない
   - Dispose はインスタンス破棄 → プレビューシーン Close の順で多重呼び出し安全に実行し、Create 失敗時は例外前に自己クリーンアップする
