@@ -6,7 +6,7 @@
 
 ## タスク一覧
 
-- [ ] 1. コアモデルと共有基盤の構築
+- [x] 1. コアモデルと共有基盤の構築
 - [x] 1.1 重要度 3 段階と検査結果の値契約を定義する
   - 作成: `Editor/Checks/CheckSeverity.cs`、`Editor/Checks/CheckEvaluation.cs`、テスト `Tests/Editor/Checks/CheckEvaluationTests.cs`
   - 修正必須・修正推奨・情報の 3 段階の重要度 (public enum) と、赤 `#E5534B` / 黄 `#D4A72C` / グレー `#8B949E` の表示色対応 (internal な UI ヘルパー) を定義する
@@ -14,7 +14,7 @@
   - 完了状態: 合格 (指摘なし / 情報付き)・不合格の各生成パターンと不変条件を検証する EditMode テストが green になり、Editor asmdef 内でコンパイルが通る
   - _Requirements: 1.3, 2.1, 2.3, 8.1_
 
-- [ ] 1.2 FBX/アセットパス解決ロジックを共有ユーティリティへ抽出する
+- [x] 1.2 FBX/アセットパス解決ロジックを共有ユーティリティへ抽出する
   - 作成: `Editor/AvatarSourceAssetResolver.cs`、修正: `Editor/CaptureDebugInfo.cs`
   - `CaptureDebugInfo` の private メソッド `FindModelAssetPath` / `FindAssetPath` (メッシュ多数決による元モデル特定) をロジック変更なしで internal 静的ユーティリティへ移動し、`CaptureDebugInfo` は新ユーティリティ呼び出しへ置換する
   - 撮影デバッグ出力 (debug_info.md / iTXt) の内容が不変であることを担保する (挙動不変のリファクタリング)
@@ -36,7 +36,7 @@
   - 完了状態: テスト asmdef 側の派生クラスが継承・Evaluate 実装・任意の重要度指定を行えることを検証するテストが green になる
   - _Requirements: 1.1, 1.2, 2.2, 2.4, 5.1_
 
-- [ ] 2. データ駆動ルールチェック (C# 不要の拡張方式)
+- [x] 2. データ駆動ルールチェック (C# 不要の拡張方式)
 - [x] 2.1 プロパティルールチェックの SO と評価エンジンを実装する
   - 作成: `Editor/Checks/PropertyRuleCheck.cs` (RuleComparison enum 含む)、テスト `Tests/Editor/Checks/PropertyRuleCheckTests.cs`
   - コンポーネント型名・シリアライズプロパティパス・比較演算子 (==/!=/</<=/>/>=)・期待値文字列をフィールドに持つ public な sealed SO を CreateAssetMenu 付きで定義する
@@ -51,7 +51,7 @@
   - 完了状態: 一時 GameObject 上での「5 型 × 各演算子」の合否マトリクスと、設定不正 4 パターンの例外送出を網羅する EditMode テストが green になる
   - _Requirements: 9.2, 9.4, 9.5_
 
-- [ ] 3. ビルトインチェック 3 系統の実装
+- [x] 3. ビルトインチェック 3 系統の実装
 - [x] 3.1 (P) UpdateWhenOffscreen チェックを実装する
   - 作成: `Editor/Checks/UpdateWhenOffscreenCheck.cs`、テスト `Tests/Editor/Checks/UpdateWhenOffscreenCheckTests.cs`
   - ID `com.hidano.avatarsetuptool.update-when-offscreen`・既定重要度「修正推奨」の internal sealed クラス (property override による固定値のコード定義) として実装する
@@ -77,7 +77,7 @@
   - _Requirements: 3.1, 3.4, 3.5, 3.6, 8.5_
   - _Boundary: TextureMaxSizeCheck_
 
-- [ ] 4. ラベル上書きと収集カタログ
+- [x] 4. ラベル上書きと収集カタログ
 - [x] 4.1 (P) 重要度ラベル上書きアセットを定義する
   - 作成: `Editor/Checks/CheckSeverityOverride.cs`、テスト `Tests/Editor/Checks/CheckSeverityOverrideTests.cs`
   - 対象チェック項目 ID と上書き重要度のみを保持する public sealed SO を CreateAssetMenu 付きで定義する。チェック定義基底を継承しない独立 SO とし、検査ロジック・識別子・表示名には構造的に干渉できないようにする
@@ -109,7 +109,7 @@
   - 完了状態: 競合時の決定的な 1 件適用 + 警告、未知 ID 警告、上書き削除後の既定復帰を検証するテストが green になる
   - _Requirements: 4.3, 4.4, 4.5_
 
-- [ ] 5. 実行エンジンと一時インスタンス管理
+- [x] 5. 実行エンジンと一時インスタンス管理
 - [x] 5.1 アセット指定時の一時インスタンス管理を実装する
   - 作成: `Editor/Checks/TemporaryAvatarInstance.cs`、テスト `Tests/Editor/Checks/TemporaryAvatarInstanceTests.cs`
   - `EditorSceneManager.NewPreviewScene` + `PrefabUtility.InstantiatePrefab(asset, scene)` でプレハブ/FBX アセットをプレビューシーンへ展開する IDisposable クラスを実装する。開いているシーンを汚さず Dirty 化しない
@@ -127,7 +127,7 @@
   - _Boundary: CheckRunner_
   - _Depends: 4.3_
 
-- [ ] 6. JSON レポート書き出し
+- [x] 6. JSON レポート書き出し
 - [x] 6.1 JSON レポートのスキーマ定義と書き出しを実装する
   - 作成: `Editor/Checks/CheckReportWriter.cs`、テスト `Tests/Editor/Checks/CheckReportWriterTests.cs`
   - schemaVersion 1 の JSON スキーマ (design 記載のフィールド構成) を `[Serializable]` internal DTO + `EditorJsonUtility.ToJson(prettyPrint)` で実装する。severity/status は小文字固定文字列、generatedAt は UTC ISO 8601、toolVersion は `PackageInfo.FindForAssembly` 取得、UTF-8 (BOM なし) で書き出す
@@ -141,7 +141,7 @@
   - 完了状態: 上書き後の適用重要度が JSON に反映され、壊れアセットの警告と残存項目の実行継続がエンドツーエンドで検証されるテストが green になる
   - _Requirements: 5.2, 5.5, 8.4_
 
-- [ ] 7. 統合 EditorWindow (チェック + 画像書き出し)
+- [x] 7. 統合 EditorWindow (チェック + 画像書き出し)
 - [x] 7.1 (P) 撮影セクションビューを旧ウィンドウから移設する
   - 作成: `Editor/CaptureSectionView.cs` (この時点では `ModelCaptureWindow.cs` は削除しない)
   - 旧 `ModelCaptureWindow` の設定 UI (解像度・形式・回転速度・ファイル名・出力先・メモリ/時間見積もり・H.264 警告)・検証・実行・ディスク空き確認を、撮影対象を引数で受け取るビュークラスへ移設する
@@ -169,7 +169,7 @@
   - _Requirements: 6.1, 7.1, 7.2, 10.3, 10.4_
   - _Depends: 6.1, 7.1_
 
-- [ ] 8. 旧機能の削除 (代替機能の動作確認後)
+- [x] 8. 旧機能の削除 (代替機能の動作確認後)
 - [x] 8.1 AssetImport 系ポストプロセッサと対応テストを削除する
   - 削除: `Editor/FbxSkinnedMeshPostprocessor.cs`、`Editor/FbxImportSettingsPostprocessor.cs`、`Editor/TextureImportSettingsPostprocessor.cs`、`Tests/Editor/TextureImportSettingsPostprocessorIntegrationTests.cs` (各 .meta 含む)
   - 削除前にビルトインチェック 3 系統 (タスク 3) が同観点を検査でカバーしていることを確認する (D-2: 観点の欠落なし)
@@ -194,7 +194,7 @@
   - _Boundary: ModelCaptureWindow_
   - _Depends: 7.3_
 
-- [ ] 9. FBX テストフィクスチャと FBX チェック統合テスト
+- [x] 9. FBX テストフィクスチャと FBX チェック統合テスト
 - [x] 9.1 (P) 最小バイナリ FBX フィクスチャを整備する 【Research】
   - 作成: `Tests/Editor/Fixtures/` 配下に数 KB 級の最小バイナリ FBX (単一キューブ、Generic リグで可) + .meta
   - (a) DCC ツールからの最小エクスポート、(b) 既知の最小バイナリ FBX サンプル利用のいずれかで作成し、Unity 6000.3 でインポート可能なことを実機確認する (design: validate-gap Minor 4 の Research タスク)
