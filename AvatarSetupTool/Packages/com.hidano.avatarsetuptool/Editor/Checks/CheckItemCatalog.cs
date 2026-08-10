@@ -30,6 +30,13 @@ namespace Hidano.AvatarSetupTool.Editor
     internal sealed class CheckItemCatalog
     {
         private const string LogPrefix = "[AvatarCheck] ";
+        private static readonly Type[] BuiltinDefinitionTypes =
+        {
+            typeof(UpdateWhenOffscreenCheck),
+            typeof(FbxImportSettingsCheck),
+            typeof(TextureMaxSizeCheck)
+        };
+        private static readonly List<AvatarCheckDefinition> PreviousBuiltins = new List<AvatarCheckDefinition>();
 
         private CheckItemCatalog(IReadOnlyList<ResolvedCheckItem> items, IReadOnlyList<string> warnings)
         {
@@ -51,6 +58,20 @@ namespace Hidano.AvatarSetupTool.Editor
         {
             var warnings = new List<string>();
             var items = new List<ResolvedCheckItem>();
+            DestroyPreviousBuiltins();
+
+            foreach (var builtinType in BuiltinDefinitionTypes)
+            {
+                var definition = (AvatarCheckDefinition)ScriptableObject.CreateInstance(builtinType);
+                definition.hideFlags = HideFlags.HideAndDontSave;
+                PreviousBuiltins.Add(definition);
+                items.Add(new ResolvedCheckItem(
+                    definition,
+                    definition.DefaultSeverity,
+                    false,
+                    null));
+            }
+
             var definitionGuids = FindAssets("t:AvatarCheckDefinition", searchInFolders);
             Array.Sort(definitionGuids, CompareAssetPaths);
 
@@ -77,6 +98,19 @@ namespace Hidano.AvatarSetupTool.Editor
                     path));
             }
 
+            var acceptedIds = new HashSet<string>(StringComparer.Ordinal);
+            var uniqueItems = new List<ResolvedCheckItem>(items.Count);
+            foreach (var item in items)
+            {
+                if (acceptedIds.Add(item.Definition.CheckId))
+                {
+                    uniqueItems.Add(item);
+                    continue;
+                }
+
+                AddWarning(warnings, "チェック項目 ID が重複しているため除外しました: " + item.SourceAssetPath);
+            }
+
             var overrideGuids = FindAssets("t:CheckSeverityOverride", searchInFolders);
             Array.Sort(overrideGuids, CompareAssetPaths);
             foreach (var guid in overrideGuids)
@@ -93,7 +127,18 @@ namespace Hidano.AvatarSetupTool.Editor
                     AddWarning(warnings, "重要度上書きの対象 ID が空のため除外しました: " + path);
             }
 
-            return new CheckItemCatalog(items, warnings);
+            return new CheckItemCatalog(uniqueItems, warnings);
+        }
+
+        private static void DestroyPreviousBuiltins()
+        {
+            foreach (var definition in PreviousBuiltins)
+            {
+                if (definition != null)
+                    UnityEngine.Object.DestroyImmediate(definition);
+            }
+
+            PreviousBuiltins.Clear();
         }
 
         private static string[] FindAssets(string filter, string[] searchInFolders)

@@ -94,7 +94,7 @@
   - 完了状態: 一時フォルダ限定の Load で「正常アセットの包含・壊れアセットの除外と警告生成」を検証するテストが green になる。件数アサーションはフォルダ限定時のみ使用する
   - _Requirements: 5.2, 5.5_
 
-- [ ] 4.3 ビルトイン生成と ID 重複の決定的解決を実装する
+- [x] 4.3 ビルトイン生成と ID 重複の決定的解決を実装する
   - 修正: `Editor/Checks/CheckItemCatalog.cs`、テスト追加: `Tests/Editor/Checks/CheckItemCatalogTests.cs`
   - ビルトイン 3 項目を `ScriptableObject.CreateInstance` + `HideFlags.HideAndDontSave` でメモリ上に生成し、再 Load 時は旧カタログのビルトインインスタンスを `DestroyImmediate` で破棄してから再構築する (design: validate-design Minor 2 のインスタンス蓄積防止)
   - 「(1) ビルトイン固定順 → (2) アセットパスの Ordinal 昇順」に整列し、同一 ID は先頭 1 件のみ採用・除外分はパス付き警告とする (ビルトイン ID と同 ID のアセットは常にビルトインが勝つ)
