@@ -91,18 +91,63 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
         public void Load_CollectsSeverityOverridesFromTheSameScope()
         {
             CreateDefinition("Assets/CheckItemCatalogTests/valid.asset", "test.valid");
-            var overrideAsset = ScriptableObject.CreateInstance<CheckSeverityOverride>();
-            var serialized = new SerializedObject(overrideAsset);
-            serialized.FindProperty("targetCheckId").stringValue = "test.valid";
-            serialized.ApplyModifiedPropertiesWithoutUndo();
-            AssetDatabase.CreateAsset(overrideAsset, "Assets/CheckItemCatalogTests/override.asset");
+            CreateOverride("Assets/CheckItemCatalogTests/override.asset", "test.valid", CheckSeverity.Info);
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
 
             var catalog = CheckItemCatalog.Load(new[] { Folder });
 
             Assert.That(catalog.Items, Has.Count.EqualTo(4));
-            Assert.That(catalog.Items[0].AppliedSeverity, Is.EqualTo(CheckSeverity.Recommended));
+            Assert.That(catalog.Items[3].AppliedSeverity, Is.EqualTo(CheckSeverity.Info));
+            Assert.That(catalog.Items[3].SeverityOverridden, Is.True);
+        }
+
+        [Test]
+        public void Load_ResolvesDuplicateOverridesByOrdinalPathAndWarnsIgnoredAssets()
+        {
+            CreateDefinition("Assets/CheckItemCatalogTests/valid.asset", "test.valid");
+            CreateOverride("Assets/CheckItemCatalogTests/z-override.asset", "test.valid", CheckSeverity.Required);
+            CreateOverride("Assets/CheckItemCatalogTests/a-override.asset", "test.valid", CheckSeverity.Info);
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+
+            var catalog = CheckItemCatalog.Load(new[] { Folder });
+
+            Assert.That(catalog.Items[3].AppliedSeverity, Is.EqualTo(CheckSeverity.Info));
+            Assert.That(catalog.Items[3].SeverityOverridden, Is.True);
+            Assert.That(catalog.Warnings, Has.Some.Contains("z-override.asset"));
+        }
+
+        [Test]
+        public void Load_WarnsForUnknownOverrideId()
+        {
+            CreateOverride("Assets/CheckItemCatalogTests/unknown-override.asset", "missing.id", CheckSeverity.Info);
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+
+            var catalog = CheckItemCatalog.Load(new[] { Folder });
+
+            Assert.That(catalog.Warnings, Has.Some.Contains("unknown-override.asset"));
+            Assert.That(catalog.Items, Has.None.Matches<ResolvedCheckItem>(item => item.SeverityOverridden));
+        }
+
+        [Test]
+        public void Load_ReturnsToDefaultSeverityAfterOverrideIsDeleted()
+        {
+            CreateDefinition("Assets/CheckItemCatalogTests/valid.asset", "test.valid");
+            CreateOverride("Assets/CheckItemCatalogTests/override.asset", "test.valid", CheckSeverity.Info);
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+
+            var overridden = CheckItemCatalog.Load(new[] { Folder });
+            Assert.That(overridden.Items[3].AppliedSeverity, Is.EqualTo(CheckSeverity.Info));
+
+            AssetDatabase.DeleteAsset("Assets/CheckItemCatalogTests/override.asset");
+            AssetDatabase.Refresh();
+
+            var restored = CheckItemCatalog.Load(new[] { Folder });
+            Assert.That(restored.Items[3].AppliedSeverity, Is.EqualTo(CheckSeverity.Recommended));
+            Assert.That(restored.Items[3].SeverityOverridden, Is.False);
         }
 
         private static void CreateDefinition(string path, string id)
@@ -112,6 +157,16 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
             serialized.FindProperty("id").stringValue = id;
             serialized.ApplyModifiedPropertiesWithoutUndo();
             AssetDatabase.CreateAsset(definition, path);
+        }
+
+        private static void CreateOverride(string path, string targetCheckId, CheckSeverity severity)
+        {
+            var overrideAsset = ScriptableObject.CreateInstance<CheckSeverityOverride>();
+            var serialized = new SerializedObject(overrideAsset);
+            serialized.FindProperty("targetCheckId").stringValue = targetCheckId;
+            serialized.FindProperty("severity").enumValueIndex = (int)severity;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            AssetDatabase.CreateAsset(overrideAsset, path);
         }
     }
 }

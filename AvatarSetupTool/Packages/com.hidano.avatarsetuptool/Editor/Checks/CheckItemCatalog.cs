@@ -113,6 +113,7 @@ namespace Hidano.AvatarSetupTool.Editor
 
             var overrideGuids = FindAssets("t:CheckSeverityOverride", searchInFolders);
             Array.Sort(overrideGuids, CompareAssetPaths);
+            var resolvedOverrides = new Dictionary<string, CheckSeverityOverride>(StringComparer.Ordinal);
             foreach (var guid in overrideGuids)
             {
                 var path = AssetDatabase.GUIDToAssetPath(guid);
@@ -125,6 +126,42 @@ namespace Hidano.AvatarSetupTool.Editor
 
                 if (string.IsNullOrWhiteSpace(overrideAsset.TargetCheckId))
                     AddWarning(warnings, "重要度上書きの対象 ID が空のため除外しました: " + path);
+            }
+
+            foreach (var guid in overrideGuids)
+            {
+                var path = AssetDatabase.GUIDToAssetPath(guid);
+                var overrideAsset = AssetDatabase.LoadAssetAtPath<CheckSeverityOverride>(path);
+                if (overrideAsset == null || string.IsNullOrWhiteSpace(overrideAsset.TargetCheckId))
+                    continue;
+
+                if (!acceptedIds.Contains(overrideAsset.TargetCheckId))
+                {
+                    AddWarning(warnings, "未解決の重要度上書き ID のため適用しません: " + path);
+                    continue;
+                }
+
+                if (resolvedOverrides.ContainsKey(overrideAsset.TargetCheckId))
+                {
+                    AddWarning(warnings, "重要度上書きが競合したため無視しました: " + path);
+                    continue;
+                }
+
+                resolvedOverrides.Add(overrideAsset.TargetCheckId, overrideAsset);
+            }
+
+            for (var i = 0; i < uniqueItems.Count; i++)
+            {
+                var item = uniqueItems[i];
+                CheckSeverityOverride overrideAsset;
+                if (!resolvedOverrides.TryGetValue(item.Definition.CheckId, out overrideAsset))
+                    continue;
+
+                uniqueItems[i] = new ResolvedCheckItem(
+                    item.Definition,
+                    overrideAsset.Severity,
+                    true,
+                    item.SourceAssetPath);
             }
 
             return new CheckItemCatalog(uniqueItems, warnings);
