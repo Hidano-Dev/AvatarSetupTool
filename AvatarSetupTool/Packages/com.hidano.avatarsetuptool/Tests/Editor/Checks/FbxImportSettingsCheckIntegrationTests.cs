@@ -1,0 +1,89 @@
+using System;
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace Hidano.AvatarSetupTool.Editor.Tests
+{
+    /// <summary>最小 FBX を実際にインポートして FBX 設定チェックを検証します。</summary>
+    public class FbxImportSettingsCheckIntegrationTests
+    {
+        private const string FixturePath = "Packages/com.hidano.avatarsetuptool/Tests/Editor/Fixtures/MinimalCubeBinary.fbx";
+        private const string AssetPath = "Assets/FbxImportSettingsCheckIntegrationTests.fbx";
+        private const string GeneratedMaterialPath = "Assets/Materials/FbxImportSettingsCheckIntegrationTests-cubeMat.mat";
+
+        [SetUp]
+        public void SetUp()
+        {
+            AssetDatabase.DeleteAsset(AssetPath);
+            Assert.That(AssetDatabase.CopyAsset(FixturePath, AssetPath), Is.True);
+            AssetDatabase.ImportAsset(AssetPath, ImportAssetOptions.ForceUpdate);
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            AssetDatabase.DeleteAsset(AssetPath);
+            AssetDatabase.DeleteAsset(GeneratedMaterialPath);
+            AssetDatabase.DeleteAsset("Assets/Materials");
+            AssetDatabase.Refresh(ImportAssetOptions.ForceUpdate);
+        }
+
+        [Test]
+        public void Evaluate_ReportsAllThreeMisconfiguredFbxSettings()
+        {
+            var importer = AssetImporter.GetAtPath(AssetPath) as ModelImporter;
+            Assert.That(importer, Is.Not.Null);
+
+            importer.isReadable = false;
+            importer.animationType = ModelImporterAnimationType.Generic;
+            importer.importBlendShapeNormals = ModelImporterNormals.None;
+            importer.SaveAndReimport();
+
+            var asset = AssetDatabase.LoadAssetAtPath<GameObject>(AssetPath);
+            Assert.That(asset, Is.Not.Null);
+
+            var check = CreateCheck();
+            try
+            {
+                using (var instance = TemporaryAvatarInstance.Create(asset))
+                {
+                    // Model アセットのルートはインポート済みプレハブのため直接コンポーネントを追加せず、
+                    // 同じプレビューシーン内のラッパーを Avatar ルートとして使用します。
+                    var avatarRoot = new GameObject("AvatarRoot");
+                    SceneManager.MoveGameObjectToScene(avatarRoot, instance.Root.scene);
+                    instance.Root.transform.SetParent(avatarRoot.transform, false);
+                    var animator = avatarRoot.AddComponent<Animator>();
+                    var avatar = AvatarBuilder.BuildGenericAvatar(avatarRoot, string.Empty);
+                    animator.avatar = avatar;
+
+                    var result = check.Evaluate(new CheckContext(avatarRoot));
+
+                    Assert.That(result.Passed, Is.False);
+                    Assert.That(result.Findings, Has.Count.EqualTo(3));
+                    Assert.That(result.Findings.All(finding => finding.TargetPath == AssetPath), Is.True);
+                    Assert.That(result.Findings.Select(finding => finding.Message), Has.Some.Contains("isReadable"));
+                    Assert.That(result.Findings.Select(finding => finding.Message), Has.Some.Contains("animationType"));
+                    Assert.That(result.Findings.Select(finding => finding.Message), Has.Some.Contains("importBlendShapeNormals"));
+                    Assert.That(result.Findings.Single(finding => finding.Message.Contains("animationType")).Message,
+                        Does.Contain("Generic アバターとして運用する場合"));
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(check);
+            }
+        }
+
+        private static AvatarCheckDefinition CreateCheck()
+        {
+            var type = typeof(AvatarCheckDefinition).Assembly.GetType(
+                "Hidano.AvatarSetupTool.Editor.FbxImportSettingsCheck");
+            Assert.That(type, Is.Not.Null);
+            return (AvatarCheckDefinition)Activator.CreateInstance(type, true);
+        }
+    }
+}

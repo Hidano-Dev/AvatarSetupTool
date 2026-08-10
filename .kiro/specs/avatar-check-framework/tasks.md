@@ -203,7 +203,7 @@
   - _Requirements: 8.4_
   - _Boundary: Tests/Fixtures_
 
-- [ ] 9.2 FBX インポータ設定チェックの統合テストを追加する
+- [x] 9.2 FBX インポータ設定チェックの統合テストを追加する
   - テスト作成: `Tests/Editor/Checks/FbxImportSettingsCheckIntegrationTests.cs`
   - 旧統合テストの「Assets へコピー → インポート → 検証 → 掃除」パターンを踏襲し、フィクスチャ FBX の ModelImporter 設定を変えて isReadable / animationType (Humanoid でない) / importBlendShapeNormals の各違反検出と指摘メッセージ (Generic 運用の案内含む) を検証する
   - 完了状態: 3 設定それぞれの違反検出を網羅する EditMode 統合テストが green になる
