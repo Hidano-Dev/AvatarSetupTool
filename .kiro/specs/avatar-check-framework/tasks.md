@@ -142,7 +142,7 @@
   - _Requirements: 5.2, 5.5, 8.4_
 
 - [ ] 7. 統合 EditorWindow (チェック + 画像書き出し)
-- [ ] 7.1 (P) 撮影セクションビューを旧ウィンドウから移設する
+- [x] 7.1 (P) 撮影セクションビューを旧ウィンドウから移設する
   - 作成: `Editor/CaptureSectionView.cs` (この時点では `ModelCaptureWindow.cs` は削除しない)
   - 旧 `ModelCaptureWindow` の設定 UI (解像度・形式・回転速度・ファイル名・出力先・メモリ/時間見積もり・H.264 警告)・検証・実行・ディスク空き確認を、撮影対象を引数で受け取るビュークラスへ移設する
   - 撮影は既存 `ModelCaptureService.Capture(target, settings, progress)` の契約のみ使用し、アセット指定時もそのまま渡す (一時インスタンス生成禁止 = 二重インスタンス化回避)。撮影設定の EditorPrefs は既存キー `Hidano.AvatarSetupTool.ModelCapture.Settings` を継続使用する
