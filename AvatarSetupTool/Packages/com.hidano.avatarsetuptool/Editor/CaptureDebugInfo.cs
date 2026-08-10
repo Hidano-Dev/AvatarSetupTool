@@ -130,7 +130,7 @@ namespace Hidano.AvatarSetupTool.Editor
             var lines = new List<string>();
             try
             {
-                var assetPath = FindAssetPath(source);
+                var assetPath = AvatarSourceAssetResolver.FindAssetPath(source);
                 var directory = string.IsNullOrEmpty(assetPath)
                     ? Path.GetDirectoryName(Application.dataPath)
                     : Path.GetDirectoryName(Path.GetFullPath(assetPath));
@@ -269,7 +269,7 @@ namespace Hidano.AvatarSetupTool.Editor
             var lines = new List<string>();
             try
             {
-                var path = FindAssetPath(source);
+                var path = AvatarSourceAssetResolver.FindAssetPath(source);
                 if (string.IsNullOrEmpty(path))
                 {
                     lines.Add("Source: (scene object)");
@@ -297,7 +297,7 @@ namespace Hidano.AvatarSetupTool.Editor
             var lines = new List<string>();
             try
             {
-                var (fbxPath, meshCount, totalMeshes) = FindModelAssetPath(animator);
+                var (fbxPath, meshCount, totalMeshes) = AvatarSourceAssetResolver.FindModelAssetPath(animator);
                 if (fbxPath == null)
                 {
                     lines.Add("FBX: (not found)");
@@ -368,16 +368,6 @@ namespace Hidano.AvatarSetupTool.Editor
         /// <summary>
         /// 撮影対象のアセットパス。シーン上のオブジェクトはプレハブ元 (最内の原本) をたどる。
         /// </summary>
-        private static string FindAssetPath(GameObject source)
-        {
-            if (EditorUtility.IsPersistent(source))
-            {
-                return AssetDatabase.GetAssetPath(source);
-            }
-
-            var original = PrefabUtility.GetCorrespondingObjectFromOriginalSource(source);
-            return original == null ? null : AssetDatabase.GetAssetPath(original);
-        }
 
         /// <summary>
         /// ターゲットが参照する元モデルアセット (FBX 等、ModelImporter で読まれたもの) のパス。
@@ -386,42 +376,6 @@ namespace Hidano.AvatarSetupTool.Editor
         /// 本体のメッシュ数が最多のものが選ばれる)。あわせて採用したアセットのメッシュ数と
         /// 配下の総メッシュ数も返す。
         /// </summary>
-        private static (string Path, int MeshCount, int TotalMeshes) FindModelAssetPath(Animator animator)
-        {
-            var counts = new Dictionary<string, int>();
-            var total = 0;
-            foreach (var renderer in animator.GetComponentsInChildren<Renderer>(true))
-            {
-                var mesh = MeshOf(renderer);
-                if (mesh == null)
-                {
-                    continue;
-                }
-
-                total++;
-                var path = AssetDatabase.GetAssetPath(mesh);
-                if (string.IsNullOrEmpty(path))
-                {
-                    continue;
-                }
-
-                counts.TryGetValue(path, out var count);
-                counts[path] = count + 1;
-            }
-
-            string best = null;
-            var bestCount = 0;
-            foreach (var pair in counts)
-            {
-                if (pair.Value > bestCount && AssetImporter.GetAtPath(pair.Key) is ModelImporter)
-                {
-                    best = pair.Key;
-                    bestCount = pair.Value;
-                }
-            }
-
-            return (best, bestCount, total);
-        }
 
         /// <summary>
         /// アセットの直近コミットを "日時  ハッシュ  メッセージ  (作者)" 形式で返す。
