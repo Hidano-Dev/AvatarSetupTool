@@ -118,7 +118,7 @@
   - _Requirements: 6.7_
   - _Boundary: TemporaryAvatarInstance_
 
-- [ ] 5.2 (P) 例外隔離つき一括実行エンジンを実装する
+- [x] 5.2 (P) 例外隔離つき一括実行エンジンを実装する
   - 作成: `Editor/Checks/CheckRunner.cs` (CheckStatus / CheckItemResult / CheckRunReport 含む)、テスト `Tests/Editor/Checks/CheckRunnerTests.cs`
   - 解決済み項目一覧と検査コンテキストを受け取り、各項目の Evaluate を個別 try/catch で実行する。例外時は当該項目のみ Error + 例外メッセージ記録 (Debug.LogException 併用) とし残り項目を続行、null 返却も防衛的に Error 扱いとする
   - 実行日時 (UTC)・対象名・対象アセットパス・合否/エラー件数・修正必須不合格件数 (適用重要度が修正必須かつ非合格、Error 含む) を集計した不変の実行レポートを生成する
