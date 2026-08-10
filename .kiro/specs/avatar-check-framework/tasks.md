@@ -44,7 +44,7 @@
   - 完了状態: bool プロパティ (例: UpdateWhenOffscreen) の等値比較で合否と指摘メッセージが正しく返る EditMode テストが green になる
   - _Requirements: 9.1, 9.2, 9.3, 6.6_
 
-- [ ] 2.2 比較マトリクスと設定エラーの隔離を検証・実装する
+- [x] 2.2 比較マトリクスと設定エラーの隔離を検証・実装する
   - 修正: `Editor/Checks/PropertyRuleCheck.cs`、テスト追加: `Tests/Editor/Checks/PropertyRuleCheckTests.cs`
   - 型サポートを確定する: bool (==/!= のみ)・int・float・enum (名前または整数値、==/!= のみ)・string (Ordinal、==/!= のみ)。大小比較は数値型のみ許可する
   - 設定不正 (型解決不能・プロパティパス不能・期待値解釈不能・非数値型への大小比較) は原因を明示した InvalidOperationException を送出する (ランナーの例外隔離で当該項目のみ Error 化される前提)

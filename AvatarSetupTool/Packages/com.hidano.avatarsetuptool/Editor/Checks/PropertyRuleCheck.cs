@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Reflection;
 using UnityEditor;
 using UnityEngine;
 
@@ -31,6 +32,9 @@ namespace Hidano.AvatarSetupTool.Editor
             if (context == null)
                 throw new ArgumentNullException(nameof(context));
 
+            if (string.IsNullOrWhiteSpace(propertyPath))
+                throw new InvalidOperationException("プロパティパスが指定されていません。");
+
             var componentType = ResolveComponentType(componentTypeName);
             var components = context.Root.GetComponentsInChildren(componentType, true);
             var findings = new List<CheckFinding>();
@@ -47,8 +51,8 @@ namespace Hidano.AvatarSetupTool.Editor
                     throw new InvalidOperationException(
                         "プロパティパスを解決できません: " + propertyPath);
 
-                var actual = ReadValue(property);
-                if (!Compare(actual, expectedValue, property, comparison))
+                var actual = ReadValue(property, component);
+                if (!Compare(actual, expectedValue, property, comparison, component))
                 {
                     findings.Add(new CheckFinding(
                         GetHierarchyPath(component.transform, context.Root.transform),
@@ -86,14 +90,14 @@ namespace Hidano.AvatarSetupTool.Editor
             return resolved;
         }
 
-        private static object ReadValue(SerializedProperty property)
+        private static object ReadValue(SerializedProperty property, Component component)
         {
             switch (property.propertyType)
             {
                 case SerializedPropertyType.Boolean: return property.boolValue;
                 case SerializedPropertyType.Integer: return property.longValue;
                 case SerializedPropertyType.Float: return property.doubleValue;
-                case SerializedPropertyType.Enum: return property.enumValueIndex;
+                case SerializedPropertyType.Enum: return ReadEnumValue(property, component);
                 case SerializedPropertyType.String: return property.stringValue;
                 default:
                     throw new InvalidOperationException(
@@ -101,7 +105,30 @@ namespace Hidano.AvatarSetupTool.Editor
             }
         }
 
-        private static bool Compare(object actual, string expected, SerializedProperty property, RuleComparison comparison)
+        private static int ReadEnumValue(SerializedProperty property, Component component)
+        {
+            var fieldType = ResolveFieldType(component.GetType(), property.propertyPath);
+            if (fieldType != null && fieldType.IsEnum)
+            {
+                var field = ResolveField(component.GetType(), property.propertyPath);
+                if (field != null)
+                {
+                    var value = field.GetValue(component);
+                    return Convert.ToInt32(value, CultureInfo.InvariantCulture);
+                }
+            }
+
+            // Unity's enumValueIndex is a stable fallback for enum properties whose
+            // backing field cannot be reached through reflection.
+            return property.enumValueIndex;
+        }
+
+        private static bool Compare(
+            object actual,
+            string expected,
+            SerializedProperty property,
+            RuleComparison comparison,
+            Component component)
         {
             switch (property.propertyType)
             {
@@ -116,7 +143,10 @@ namespace Hidano.AvatarSetupTool.Editor
                 case SerializedPropertyType.Enum:
                     if (comparison != RuleComparison.Equal && comparison != RuleComparison.NotEqual)
                         throw new InvalidOperationException("enum では == と != のみ使用できます。");
-                    return CompareValues((int)(long)actual, ParseEnum(expected, property), comparison);
+                    return CompareValues(
+                        (int)actual,
+                        ParseEnum(expected, property, component),
+                        comparison);
                 case SerializedPropertyType.String:
                     if (comparison != RuleComparison.Equal && comparison != RuleComparison.NotEqual)
                         throw new InvalidOperationException("string では == と != のみ使用できます。");
@@ -165,13 +195,27 @@ namespace Hidano.AvatarSetupTool.Editor
             return result;
         }
 
-        private static int ParseEnum(string value, SerializedProperty property)
+        private static int ParseEnum(string value, SerializedProperty property, Component component)
         {
             int result;
             if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out result))
                 return result;
 
-            var names = property.enumDisplayNames;
+            var enumType = ResolveFieldType(component.GetType(), property.propertyPath);
+            if (enumType != null && enumType.IsEnum)
+            {
+                try
+                {
+                    var enumValue = Enum.Parse(enumType, value, false);
+                    return Convert.ToInt32(enumValue, CultureInfo.InvariantCulture);
+                }
+                catch (ArgumentException)
+                {
+                    // Fall through to the serialized names for unusual property paths.
+                }
+            }
+
+            var names = property.enumNames;
             for (var i = 0; i < names.Length; i++)
             {
                 if (string.Equals(names[i], value, StringComparison.Ordinal))
@@ -179,6 +223,33 @@ namespace Hidano.AvatarSetupTool.Editor
             }
 
             throw new InvalidOperationException("enum の期待値を解釈できません: " + value);
+        }
+
+        private static FieldInfo ResolveField(Type componentType, string propertyPath)
+        {
+            var type = componentType;
+            var fieldName = propertyPath;
+            var separator = fieldName.IndexOf('.');
+            if (separator >= 0)
+                fieldName = fieldName.Substring(0, separator);
+
+            while (type != null)
+            {
+                var field = type.GetField(
+                    fieldName,
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+                if (field != null)
+                    return field;
+                type = type.BaseType;
+            }
+
+            return null;
+        }
+
+        private static Type ResolveFieldType(Type componentType, string propertyPath)
+        {
+            var field = ResolveField(componentType, propertyPath);
+            return field == null ? null : field.FieldType;
         }
 
         private static string GetOperatorText(RuleComparison value)

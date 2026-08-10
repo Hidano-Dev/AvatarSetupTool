@@ -5,6 +5,20 @@ using UnityEngine;
 
 namespace Hidano.AvatarSetupTool.Editor.Tests
 {
+    public enum PropertyRuleTestMode
+    {
+        First = 2,
+        Second = 5
+    }
+
+    public sealed class PropertyRuleTestComponent : MonoBehaviour
+    {
+        public int integerValue = 5;
+        public float floatValue = 1.5f;
+        public string stringValue = "avatar";
+        public PropertyRuleTestMode mode = PropertyRuleTestMode.Second;
+    }
+
     public class PropertyRuleCheckTests
     {
         [Test]
@@ -70,6 +84,80 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
             try
             {
                 SetRule(check, typeof(BoxCollider).FullName, "m_IsTrigger", RuleComparison.Less, "true");
+                Assert.Throws<InvalidOperationException>(() => check.Evaluate(new CheckContext(root)));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(check);
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
+        [TestCase("integerValue", RuleComparison.Equal, "5")]
+        [TestCase("integerValue", RuleComparison.NotEqual, "4")]
+        [TestCase("integerValue", RuleComparison.Less, "6")]
+        [TestCase("integerValue", RuleComparison.LessOrEqual, "5")]
+        [TestCase("integerValue", RuleComparison.Greater, "4")]
+        [TestCase("integerValue", RuleComparison.GreaterOrEqual, "5")]
+        [TestCase("floatValue", RuleComparison.Equal, "1.5")]
+        [TestCase("floatValue", RuleComparison.NotEqual, "2")]
+        [TestCase("floatValue", RuleComparison.Less, "2")]
+        [TestCase("floatValue", RuleComparison.LessOrEqual, "1.5")]
+        [TestCase("floatValue", RuleComparison.Greater, "1")]
+        [TestCase("floatValue", RuleComparison.GreaterOrEqual, "1.5")]
+        [TestCase("stringValue", RuleComparison.Equal, "avatar")]
+        [TestCase("stringValue", RuleComparison.NotEqual, "Avatar")]
+        public void SupportedTypesAndOperators_ReturnPass(string path, RuleComparison comparison, string expected)
+        {
+            var root = new GameObject("Avatar");
+            root.AddComponent<PropertyRuleTestComponent>();
+            var check = ScriptableObject.CreateInstance<PropertyRuleCheck>();
+            try
+            {
+                SetRule(check, typeof(PropertyRuleTestComponent).FullName, path, comparison, expected);
+                Assert.That(check.Evaluate(new CheckContext(root)).Passed, Is.True);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(check);
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
+        [TestCase("Second")]
+        [TestCase("5")]
+        public void EnumNameOrUnderlyingValue_ReturnsPass(string expected)
+        {
+            var root = new GameObject("Avatar");
+            root.AddComponent<PropertyRuleTestComponent>();
+            var check = ScriptableObject.CreateInstance<PropertyRuleCheck>();
+            try
+            {
+                SetRule(check, typeof(PropertyRuleTestComponent).FullName, "mode", RuleComparison.Equal, expected);
+                Assert.That(check.Evaluate(new CheckContext(root)).Passed, Is.True);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(check);
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
+        [Test]
+        public void InvalidTypePathAndExpectedValue_ThrowConfigurationError()
+        {
+            var root = new GameObject("Avatar");
+            root.AddComponent<PropertyRuleTestComponent>();
+            var check = ScriptableObject.CreateInstance<PropertyRuleCheck>();
+            try
+            {
+                SetRule(check, "Missing.Component", "integerValue", RuleComparison.Equal, "5");
+                Assert.Throws<InvalidOperationException>(() => check.Evaluate(new CheckContext(root)));
+
+                SetRule(check, typeof(PropertyRuleTestComponent).FullName, "missingValue", RuleComparison.Equal, "5");
+                Assert.Throws<InvalidOperationException>(() => check.Evaluate(new CheckContext(root)));
+
+                SetRule(check, typeof(PropertyRuleTestComponent).FullName, "integerValue", RuleComparison.Equal, "not-an-integer");
                 Assert.Throws<InvalidOperationException>(() => check.Evaluate(new CheckContext(root)));
             }
             finally
