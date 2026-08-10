@@ -60,7 +60,7 @@
   - _Requirements: 3.1, 3.2, 3.5, 3.6_
   - _Boundary: UpdateWhenOffscreenCheck_
 
-- [ ] 3.2 (P) FBX インポータ設定チェックを実装する
+- [x] 3.2 (P) FBX インポータ設定チェックを実装する
   - 作成: `Editor/Checks/FbxImportSettingsCheck.cs`、テスト `Tests/Editor/Checks/FbxImportSettingsCheckTests.cs`
   - ID `com.hidano.avatarsetuptool.fbx-import-settings`・既定重要度「修正推奨」で、Avatar ごとに元 FBX の ModelImporter を解決し isReadable / animationType==Human / importBlendShapeNormals==Import の 3 点を検査、各違反をアセットパス + 設定名 + 現在値/期待値の個別指摘で報告する
   - 元 FBX を特定できない Avatar は「元 FBX を特定できないため検査をスキップ」の情報指摘付きで合格扱いとする。Humanoid 違反メッセージにはラベル上書きによる Generic 運用回避の案内を含める (design: validate-gap Minor 6)
