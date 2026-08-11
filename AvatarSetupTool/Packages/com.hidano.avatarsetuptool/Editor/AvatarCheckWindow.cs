@@ -15,8 +15,7 @@ namespace Hidano.AvatarSetupTool.Editor
         [Serializable]
         private sealed class WindowState
         {
-            public bool checkSectionExpanded = true;
-            public bool captureSectionExpanded = true;
+            public int selectedTab;
             public string jsonOutputDirectory = string.Empty;
         }
 
@@ -87,6 +86,34 @@ namespace Hidano.AvatarSetupTool.Editor
                 expandedFindings.Clear();
             }
 
+            EditorGUI.BeginChangeCheck();
+            var selectedTab = GUILayout.Toolbar(
+                windowState.selectedTab,
+                new[] { "チェック", "撮影" });
+            if (EditorGUI.EndChangeCheck())
+            {
+                windowState.selectedTab = Mathf.Clamp(selectedTab, 0, 1);
+                SaveWindowState();
+            }
+
+            if (windowState.selectedTab == 0)
+            {
+                DrawSummary();
+                DrawFixAll();
+                EditorGUILayout.Space(4f);
+                DrawCheckContent();
+                DrawResults();
+            }
+            else if (captureSection != null)
+            {
+                captureSection.OnGUI(target);
+            }
+
+            return;
+
+        }
+
+#if false
             DrawSummary();
             DrawFixAll();
             EditorGUILayout.Space(4f);
@@ -142,6 +169,40 @@ namespace Hidano.AvatarSetupTool.Editor
 
             if (windowState.captureSectionExpanded && captureSection != null)
                 captureSection.OnGUI(target);
+        }
+
+#endif
+
+        private void DrawCheckContent()
+        {
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                using (new EditorGUI.DisabledScope(target == null || catalog == null))
+                {
+                    if (GUILayout.Button("チェックを実行", GUILayout.Height(28f)))
+                    {
+                        RunChecks();
+                        GUIUtility.ExitGUI();
+                    }
+                }
+
+                if (GUILayout.Button("再読み込み", GUILayout.Height(28f), GUILayout.Width(100f)))
+                {
+                    LoadCatalog();
+                    GUIUtility.ExitGUI();
+                }
+            }
+
+            if (catalog != null)
+            {
+                foreach (var warning in catalog.Warnings)
+                    EditorGUILayout.HelpBox(warning, MessageType.Warning);
+            }
+
+            if (!string.IsNullOrEmpty(validationMessage))
+                EditorGUILayout.HelpBox(validationMessage, MessageType.Error);
+
+            DrawJsonExport();
         }
 
         private void DrawJsonExport()

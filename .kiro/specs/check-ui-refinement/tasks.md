@@ -69,7 +69,7 @@
   - 完了状態: コンパイルが通り既存テストが green のまま、Unity 上で Fix → 自動再チェック → 合格への遷移が確認できる
   - _Requirements: 2.3, 2.4, 2.6, 2.7, 3.1, 3.2, 3.3, 3.4_
 
-- [ ] 5.2 チェック / 撮影のタブ分割を実装する
+- [x] 5.2 チェック / 撮影のタブ分割を実装する
   - 修正: `Editor/AvatarCheckWindow.cs`
   - `WindowState` の 2 つの foldout フラグを `int selectedTab` へ置き換え、対象 ObjectField を共通ヘッダに残したまま `GUILayout.Toolbar` で「チェック」「撮影」を切り替える。チェックタブに実行/結果/JSON 書き出し、撮影タブに `CaptureSectionView` を配置する
   - タブ切り替えで `report` や撮影設定などの状態を失わず、選択タブを EditorPrefs (既存キー) へ保存・復元する
