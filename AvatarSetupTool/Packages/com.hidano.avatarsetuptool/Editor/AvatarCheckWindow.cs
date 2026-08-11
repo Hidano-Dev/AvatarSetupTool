@@ -291,13 +291,10 @@ namespace Hidano.AvatarSetupTool.Editor
             if (report == null)
                 return;
 
-            var message = report.RequiredFailCount == 0
-                ? "修正必須: なし"
-                : $"修正必須: {report.RequiredFailCount} 件不合格";
+            var message =
+                $"修正必須 {report.RequiredFailCount} 件 / 要確認 {report.AdvisoryFailCount} 件 / 合格 {report.PassedCount} / エラー {report.ErrorCount} / 全 {report.TotalCount}";
             var type = report.RequiredFailCount == 0 ? MessageType.Info : MessageType.Error;
-            EditorGUILayout.HelpBox(
-                $"{message}  /  合格 {report.PassedCount}  /  不合格 {report.FailedCount}  /  エラー {report.ErrorCount}  /  全 {report.TotalCount}",
-                type);
+            EditorGUILayout.HelpBox(message, type);
         }
 
         private void DrawResults()
@@ -320,8 +317,7 @@ namespace Hidano.AvatarSetupTool.Editor
                 {
                     using (new EditorGUILayout.HorizontalScope())
                     {
-                        var status = result.Status == CheckStatus.Passed ? "合格" :
-                            result.Status == CheckStatus.Failed ? "不合格" : "エラー";
+                        var status = CheckStatusUi.GetStatusLabel(result.Status, result.AppliedSeverity);
                         EditorGUILayout.LabelField(result.DisplayName, EditorStyles.boldLabel);
                         GUILayout.FlexibleSpace();
                         EditorGUILayout.LabelField(status, GUILayout.Width(55f));
