@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace Hidano.AvatarSetupTool.Editor
@@ -26,6 +27,18 @@ namespace Hidano.AvatarSetupTool.Editor
 
         /// <summary>ラベル上書きがない場合に適用する重要度です。</summary>
         public virtual CheckSeverity DefaultSeverity => defaultSeverity;
+
+        /// <summary>この項目が自動修正に対応するかどうかです。既定値は false です。</summary>
+        public virtual bool SupportsFix => false;
+
+        /// <summary>
+        /// 検査観点を再走査し、現時点の不適合を修正します。
+        /// SupportsFix が true の場合のみ呼び出されます。
+        /// </summary>
+        public virtual CheckFixResult ApplyFix(CheckFixContext context)
+        {
+            throw new NotSupportedException("このチェック項目は自動修正に対応していません。");
+        }
 
         /// <summary>
         /// 指定された検査コンテキストを読み取り、検査結果を返します。
