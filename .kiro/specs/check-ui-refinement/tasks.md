@@ -28,7 +28,7 @@
   - 完了状態: 既定値・例外・CheckFixResult の不変条件を検証する EditMode テストが green になり、既存テストが全て green のまま維持される
   - _Requirements: 2.1_
 
-- [ ] 3. ビルトイン Fix の実装
+- [x] 3. ビルトイン Fix の実装
 - [x] 3.1 (P) UpdateWhenOffscreen の Fix を実装する
   - 修正: `Editor/Checks/UpdateWhenOffscreenCheck.cs`、テスト追加: `Tests/Editor/Checks/UpdateWhenOffscreenCheckTests.cs`
   - 再走査方式で `updateWhenOffscreen == false` の SkinnedMeshRenderer を検出し、`RegisterComponentEdit` 後に true へ設定する。`CanPersistComponentEdits == false` の場合は修正せず理由付き Skipped として報告する
@@ -47,7 +47,7 @@
   - 完了状態: 一時テクスチャフィクスチャで不一致 → Fix → 再 Evaluate 合格の統合テストが green になる
   - _Requirements: 2.2, 2.4_
 
-- [ ] 3.4 (P) PropertyRuleCheck の Fix (== のみ) を実装する
+- [x] 3.4 (P) PropertyRuleCheck の Fix (== のみ) を実装する
   - 修正: `Editor/Checks/PropertyRuleCheck.cs`、テスト追加: `Tests/Editor/Checks/PropertyRuleCheckTests.cs`
   - `comparison == Equal` のときのみ `SupportsFix` を true とし、不一致コンポーネントの `SerializedProperty` へ期待値を書き込み `ApplyModifiedProperties` する (書き込み前に `RegisterComponentEdit`)。Equal 以外は SupportsFix = false
   - 完了状態: 5 型 (bool/int/float/enum/string) の等値 Fix と、Equal 以外で SupportsFix が false であることを検証する EditMode テストが green になる

@@ -21,6 +21,72 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
 
     public class PropertyRuleCheckTests
     {
+        [TestCase("integerValue", "7")]
+        [TestCase("floatValue", "2.5")]
+        [TestCase("mode", "First")]
+        [TestCase("stringValue", "fixed")]
+        public void Equal_ApplyFix_WritesExpectedValueAndRechecks(string path, string expected)
+        {
+            var root = new GameObject("Avatar");
+            root.AddComponent<PropertyRuleTestComponent>();
+            var check = ScriptableObject.CreateInstance<PropertyRuleCheck>();
+            var registered = 0;
+            try
+            {
+                SetRule(check, typeof(PropertyRuleTestComponent).FullName, path, RuleComparison.Equal, expected);
+                var result = check.ApplyFix(new CheckFixContext(
+                    new CheckContext(root), true, _ => registered++));
+
+                Assert.That(result.FixedCount, Is.EqualTo(1));
+                Assert.That(registered, Is.EqualTo(1));
+                Assert.That(check.Evaluate(new CheckContext(root)).Passed, Is.True);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(check);
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
+        [Test]
+        public void Equal_Bool_ApplyFix_WritesExpectedValue()
+        {
+            var root = new GameObject("Avatar");
+            var collider = root.AddComponent<BoxCollider>();
+            collider.isTrigger = false;
+            var check = ScriptableObject.CreateInstance<PropertyRuleCheck>();
+            try
+            {
+                SetRule(check, typeof(BoxCollider).FullName, "m_IsTrigger", RuleComparison.Equal, "true");
+                var result = check.ApplyFix(new CheckFixContext(new CheckContext(root), true, _ => { }));
+
+                Assert.That(result.FixedCount, Is.EqualTo(1));
+                Assert.That(collider.isTrigger, Is.True);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(check);
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
+        [TestCase(RuleComparison.NotEqual)]
+        [TestCase(RuleComparison.Less)]
+        [TestCase(RuleComparison.Greater)]
+        public void NonEqualComparison_DoesNotSupportFix(RuleComparison comparison)
+        {
+            var check = ScriptableObject.CreateInstance<PropertyRuleCheck>();
+            try
+            {
+                SetRule(check, typeof(PropertyRuleTestComponent).FullName, "integerValue", comparison, "5");
+                Assert.That(check.SupportsFix, Is.False);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(check);
+            }
+        }
+
         [Test]
         public void BoolProperty_Equal_ReturnsPassOrFinding()
         {

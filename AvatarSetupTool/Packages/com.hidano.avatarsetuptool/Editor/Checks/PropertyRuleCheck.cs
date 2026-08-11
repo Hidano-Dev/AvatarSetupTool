@@ -27,6 +27,8 @@ namespace Hidano.AvatarSetupTool.Editor
         [SerializeField] private RuleComparison comparison = RuleComparison.Equal;
         [SerializeField] private string expectedValue;
 
+        public override bool SupportsFix => comparison == RuleComparison.Equal;
+
         public override CheckEvaluation Evaluate(CheckContext context)
         {
             if (context == null)
@@ -67,6 +69,93 @@ namespace Hidano.AvatarSetupTool.Editor
             }
 
             return findings.Count == 0 ? CheckEvaluation.Pass() : CheckEvaluation.Fail(findings);
+        }
+
+        public override CheckFixResult ApplyFix(CheckFixContext context)
+        {
+            if (context == null)
+                throw new ArgumentNullException(nameof(context));
+
+            if (!SupportsFix)
+                throw new NotSupportedException("PropertyRuleCheck は == の比較のみ修正できます。");
+
+            var componentType = ResolveComponentType(componentTypeName);
+            var components = context.Context.Root.GetComponentsInChildren(componentType, true);
+            var skipped = new List<CheckFinding>();
+            var fixedCount = 0;
+
+            for (var i = 0; i < components.Length; i++)
+            {
+                var component = components[i];
+                if (component == null)
+                    continue;
+
+                var serializedObject = new SerializedObject(component);
+                var property = serializedObject.FindProperty(propertyPath);
+                if (property == null)
+                    throw new InvalidOperationException("プロパティパスを解決できません: " + propertyPath);
+
+                var actual = ReadValue(property, component);
+                if (Compare(actual, expectedValue, property, comparison, component))
+                    continue;
+
+                var targetPath = GetHierarchyPath(component.transform, context.Context.Root.transform);
+                if (!context.CanPersistComponentEdits)
+                {
+                    skipped.Add(new CheckFinding(targetPath, "コンポーネント編集を永続化できないためスキップしました"));
+                    continue;
+                }
+
+                context.RegisterComponentEdit(component);
+                WriteExpectedValue(property, component);
+                serializedObject.ApplyModifiedProperties();
+                fixedCount++;
+            }
+
+            return CheckFixResult.Done(fixedCount, skipped);
+        }
+
+        private void WriteExpectedValue(SerializedProperty property, Component component)
+        {
+            switch (property.propertyType)
+            {
+                case SerializedPropertyType.Boolean:
+                    property.boolValue = ParseBoolean(expectedValue);
+                    break;
+                case SerializedPropertyType.Integer:
+                    property.longValue = ParseInteger(expectedValue);
+                    break;
+                case SerializedPropertyType.Float:
+                    property.doubleValue = ParseFloat(expectedValue);
+                    break;
+                case SerializedPropertyType.Enum:
+                    property.enumValueIndex = ResolveEnumIndex(ParseEnum(expectedValue, property, component), property, component);
+                    break;
+                case SerializedPropertyType.String:
+                    property.stringValue = expectedValue ?? string.Empty;
+                    break;
+                default:
+                    throw new InvalidOperationException("サポートされていないプロパティ型です: " + property.propertyType);
+            }
+        }
+
+        private static int ResolveEnumIndex(int enumValue, SerializedProperty property, Component component)
+        {
+            var enumType = ResolveFieldType(component.GetType(), property.propertyPath);
+            if (enumType != null && enumType.IsEnum)
+            {
+                var values = Enum.GetValues(enumType);
+                for (var i = 0; i < values.Length; i++)
+                {
+                    if (Convert.ToInt32(values.GetValue(i), CultureInfo.InvariantCulture) == enumValue)
+                        return i;
+                }
+            }
+
+            if (enumValue >= 0 && enumValue < property.enumNames.Length)
+                return enumValue;
+
+            throw new InvalidOperationException("enum の期待値を設定できません: " + enumValue);
         }
 
         private static Type ResolveComponentType(string typeName)
