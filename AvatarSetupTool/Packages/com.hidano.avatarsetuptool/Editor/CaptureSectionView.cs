@@ -40,11 +40,6 @@ namespace Hidano.AvatarSetupTool.Editor
             EditorGUI.BeginChangeCheck();
 
             EditorGUILayout.Space();
-            EditorGUILayout.ObjectField(
-                new GUIContent("撮影対象", "Project の FBX / Prefab、または Hierarchy 上の GameObject"),
-                target, typeof(GameObject), true);
-            EditorGUILayout.Space();
-
             settings.format = (CaptureOutputFormat)EditorGUILayout.Popup("出力形式", (int)settings.format, FormatLabels);
             DrawCaptureRangeMatrix();
             settings.includeDebugInfo = EditorGUILayout.Toggle(
@@ -293,7 +288,8 @@ namespace Hidano.AvatarSetupTool.Editor
 
             var effectivePattern = ModelCaptureService.EffectivePattern(
                 settings.fileNamePattern, false, true, settings.CaptureFull && settings.CaptureFace);
-            var viewLabel = settings.viewMode == CaptureViewMode.FaceOnly ? "BS" : "full";
+            // 撮影は方向マスクを正とする (viewMode は移行元の旧設定)。実出力と同じラベルを例示する
+            var viewLabel = !settings.CaptureFull && settings.CaptureFace ? "BS" : "full";
             var preview = CaptureFileName.Resolve(effectivePattern, "Model", "Target", "000", viewLabel,
                 settings.NormalizedImageSize, settings.NormalizedImageSize, DateTime.Now, settings.take);
             EditorGUILayout.LabelField(" ", $"例: {preview}.png", EditorStyles.miniLabel);
