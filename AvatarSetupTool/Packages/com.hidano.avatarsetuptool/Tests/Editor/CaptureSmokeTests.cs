@@ -34,6 +34,8 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
                 {
                     format = CaptureOutputFormat.ImagesOnly,
                     viewMode = CaptureViewMode.FullOnly,
+                    fullDirectionMask = CaptureSettings.AllDirectionsMask,
+                    faceDirectionMask = 0,
                     imageSize = CaptureSettings.MinImageSize,
                     outputRoot = outputRoot,
                     // 各 PNG へ iTXt (Comment) を埋め込む経路を通す

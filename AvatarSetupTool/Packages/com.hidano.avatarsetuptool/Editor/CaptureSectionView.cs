@@ -89,10 +89,43 @@ namespace Hidano.AvatarSetupTool.Editor
         private void LoadSettings()
         {
             var json = EditorPrefs.GetString(SettingsPrefsKey, string.Empty);
+            settings.fullDirectionMask = -1;
+            settings.faceDirectionMask = -1;
+            var migrated = false;
             if (!string.IsNullOrEmpty(json))
             {
-                try { EditorJsonUtility.FromJsonOverwrite(json, settings); }
+                try
+                {
+                    EditorJsonUtility.FromJsonOverwrite(json, settings);
+                    if (settings.fullDirectionMask == -1 || settings.faceDirectionMask == -1)
+                    {
+                        switch (settings.viewMode)
+                        {
+                            case CaptureViewMode.FullOnly:
+                                settings.fullDirectionMask = CaptureSettings.AllDirectionsMask;
+                                settings.faceDirectionMask = 0;
+                                break;
+                            case CaptureViewMode.FaceOnly:
+                                settings.fullDirectionMask = 0;
+                                settings.faceDirectionMask = CaptureSettings.AllDirectionsMask;
+                                break;
+                            default:
+                                settings.fullDirectionMask = CaptureSettings.AllDirectionsMask;
+                                settings.faceDirectionMask = CaptureSettings.AllDirectionsMask;
+                                break;
+                        }
+                        migrated = true;
+                    }
+
+                    settings.fullDirectionMask &= CaptureSettings.AllDirectionsMask;
+                    settings.faceDirectionMask &= CaptureSettings.AllDirectionsMask;
+                }
                 catch (Exception) { settings = new CaptureSettings(); }
+            }
+            else
+            {
+                settings.fullDirectionMask = CaptureSettings.AllDirectionsMask;
+                settings.faceDirectionMask = CaptureSettings.AllDirectionsMask;
             }
 
             if (settings.fileNamePattern == CaptureSettings.LegacyFileNamePattern)
@@ -106,6 +139,10 @@ namespace Hidano.AvatarSetupTool.Editor
             }
 
             customSize = Array.IndexOf(SizePresets, settings.imageSize) < 0;
+            if (migrated)
+            {
+                SaveSettings();
+            }
         }
 
         private void SaveSettings()

@@ -77,7 +77,7 @@
   - _Requirements: 4.1, 4.2, 4.3, 4.4_
 
 - [ ] 6. 撮影範囲のマトリクス選択
-- [ ] 6.1 CaptureSettings の方向マスクと移行を実装する
+- [x] 6.1 CaptureSettings の方向マスクと移行を実装する
   - 修正: `Editor/CaptureSettings.cs`、`Editor/CaptureSectionView.cs` (LoadSettings のみ)、テスト `Tests/Editor/CaptureSettingsMigrationTests.cs`
   - `fullDirectionMask` / `faceDirectionMask` (既定 0xFF、bit 順 = Directions 配列順) と派生プロパティ (CaptureFull / CaptureFace / ViewCount / SelectedDirectionCount / IsDirectionSelected) を追加する
   - LoadSettings で読み込み前に両マスクへ番兵 -1 を設定し、読み込み後も -1 なら旧 viewMode から導出する (FullOnly → face=0 / FaceOnly → full=0 / Both → 両方 0xFF)。範囲外 bit は & 0xFF で正規化する

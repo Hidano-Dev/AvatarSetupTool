@@ -52,6 +52,14 @@ namespace Hidano.AvatarSetupTool.Editor
 
         public CaptureViewMode viewMode = CaptureViewMode.Both;
 
+        public const int AllDirectionsMask = 0xFF;
+
+        /// <summary>全身の方向選択。bit i は Directions 配列の i 番目 (000, 045, …, 315) に対応する。</summary>
+        public int fullDirectionMask = AllDirectionsMask;
+
+        /// <summary>顔アップの方向選択。bit i は Directions 配列の i 番目 (000, 045, …, 315) に対応する。</summary>
+        public int faceDirectionMask = AllDirectionsMask;
+
         /// <summary>PNG の高さ (px)。幅はモデルのアスペクト比に応じて自動で広がる。</summary>
         public int imageSize = 2048;
 
@@ -74,12 +82,31 @@ namespace Hidano.AvatarSetupTool.Editor
         /// </summary>
         public bool includeDebugInfo;
 
-        public bool CaptureFull => viewMode != CaptureViewMode.FaceOnly;
+        public bool CaptureFull => (fullDirectionMask & AllDirectionsMask) != 0;
 
-        public bool CaptureFace => viewMode != CaptureViewMode.FullOnly;
+        public bool CaptureFace => (faceDirectionMask & AllDirectionsMask) != 0;
 
-        /// <summary>撮影する構図の数 (1 または 2)。</summary>
-        public int ViewCount => viewMode == CaptureViewMode.Both ? 2 : 1;
+        /// <summary>撮影する構図の数 (0〜2)。</summary>
+        public int ViewCount => (CaptureFull ? 1 : 0) + (CaptureFace ? 1 : 0);
+
+        /// <summary>指定ビューで選択されている方向数。</summary>
+        public int SelectedDirectionCount(bool face)
+        {
+            var mask = (face ? faceDirectionMask : fullDirectionMask) & AllDirectionsMask;
+            var count = 0;
+            for (var i = 0; i < 8; i++)
+            {
+                count += (mask >> i) & 1;
+            }
+            return count;
+        }
+
+        /// <summary>指定ビューの方向が選択されているか。方向 index は Directions 配列順 (000〜315)。</summary>
+        public bool IsDirectionSelected(bool face, int index)
+        {
+            return index >= 0 && index < 8
+                && (((face ? faceDirectionMask : fullDirectionMask) & (1 << index)) != 0);
+        }
 
         public float SecondsPerRotation => rotationSpeed switch
         {
