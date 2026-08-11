@@ -6,7 +6,7 @@
 
 ## タスク一覧
 
-- [ ] 1. 重要度別の結果表記
+- [x] 1. 重要度別の結果表記
 - [x] 1.1 状態ラベルとサマリ集計のヘルパーを実装する
   - 作成: `Editor/Checks/CheckStatusUi.cs`、テスト `Tests/Editor/Checks/CheckStatusUiTests.cs`、修正: `Editor/Checks/CheckRunner.cs`
   - `GetStatusLabel(CheckStatus, CheckSeverity)` を実装する: Passed=「合格」/ Error=「エラー」/ Failed かつ Required=「不合格」/ Failed かつ Recommended・Info=「要確認」
@@ -14,7 +14,7 @@
   - 完了状態: 状態 × 重要度の全組み合わせのラベルと AdvisoryFailCount の集計を検証する EditMode テストが green になる
   - _Requirements: 1.1, 1.2, 1.3, 1.4_
 
-- [ ] 1.2 ウィンドウの結果表示とサマリを新表記へ差し替える
+- [x] 1.2 ウィンドウの結果表示とサマリを新表記へ差し替える
   - 修正: `Editor/AvatarCheckWindow.cs`
   - `DrawResults` の状態表示と `DrawSummary` を `CheckStatusUi` ベースへ置換する。サマリは「修正必須 n 件 / 要確認 m 件 / 合格 p / エラー e / 全 t」形式とし、RequiredFailCount > 0 のときのみエラー配色にする
   - 完了状態: コンパイルが通り、既存の全 EditMode テストが green のまま維持される
