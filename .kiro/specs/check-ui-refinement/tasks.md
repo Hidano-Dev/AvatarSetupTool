@@ -20,8 +20,8 @@
   - 完了状態: コンパイルが通り、既存の全 EditMode テストが green のまま維持される
   - _Requirements: 1.1, 1.2, 1.3_
 
-- [ ] 2. Fix 拡張ポイント (コアモデル契約)
-- [ ] 2.1 CheckFixContext / CheckFixResult と基底クラスの拡張を実装する
+- [x] 2. Fix 拡張ポイント (コアモデル契約)
+- [x] 2.1 CheckFixContext / CheckFixResult と基底クラスの拡張を実装する
   - 作成: `Editor/Checks/CheckFix.cs`、テスト `Tests/Editor/Checks/CheckFixContractTests.cs`、修正: `Editor/Checks/AvatarCheckDefinition.cs`
   - public な `CheckFixContext` (CheckContext・CanPersistComponentEdits・RegisterComponentEdit) と `CheckFixResult` (FixedCount・Skipped、Done ファクトリ) を定義する
   - `AvatarCheckDefinition` に `virtual bool SupportsFix => false` と `virtual CheckFixResult ApplyFix(CheckFixContext)` (既定は NotSupportedException) を追加する。既存派生クラスがコード変更なしでコンパイル・動作することを保つ
