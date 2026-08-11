@@ -53,8 +53,8 @@
   - 完了状態: 5 型 (bool/int/float/enum/string) の等値 Fix と、Equal 以外で SupportsFix が false であることを検証する EditMode テストが green になる
   - _Requirements: 2.2, 2.4, 2.6_
 
-- [ ] 4. 修正セッション (対象種別ごとの保存戦略)
-- [ ] 4.1 CheckFixSession を実装する
+- [x] 4. 修正セッション (対象種別ごとの保存戦略)
+- [x] 4.1 CheckFixSession を実装する
   - 作成: `Editor/Checks/CheckFixSession.cs`、テスト `Tests/Editor/Checks/CheckFixSessionTests.cs`
   - 対象種別で分岐する: シーン = そのまま + Undo 登録 / プレハブ = `LoadPrefabContents` → 修正 → `SaveAsPrefabAsset` → finally で `UnloadPrefabContents` / FBX = `TemporaryAvatarInstance` + `CanPersistComponentEdits = false`
   - 複数項目を順に実行し、項目ごとの `CheckFixResult` または例外を収集して返す (例外は項目単位で隔離し残りを継続する)
