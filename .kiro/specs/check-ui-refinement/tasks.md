@@ -7,7 +7,7 @@
 ## タスク一覧
 
 - [ ] 1. 重要度別の結果表記
-- [ ] 1.1 状態ラベルとサマリ集計のヘルパーを実装する
+- [x] 1.1 状態ラベルとサマリ集計のヘルパーを実装する
   - 作成: `Editor/Checks/CheckStatusUi.cs`、テスト `Tests/Editor/Checks/CheckStatusUiTests.cs`、修正: `Editor/Checks/CheckRunner.cs`
   - `GetStatusLabel(CheckStatus, CheckSeverity)` を実装する: Passed=「合格」/ Error=「エラー」/ Failed かつ Required=「不合格」/ Failed かつ Recommended・Info=「要確認」
   - `CheckRunReport` に internal 算出プロパティ `AdvisoryFailCount` (Failed かつ AppliedSeverity != Required) を追加する。JSON レポート (`CheckReportWriter`) は変更しない

@@ -82,6 +82,9 @@ namespace Hidano.AvatarSetupTool.Editor
 
                 if (result.AppliedSeverity == CheckSeverity.Required && result.Status != CheckStatus.Passed)
                     RequiredFailCount++;
+
+                if (result.Status == CheckStatus.Failed && result.AppliedSeverity != CheckSeverity.Required)
+                    AdvisoryFailCount++;
             }
         }
 
@@ -94,6 +97,7 @@ namespace Hidano.AvatarSetupTool.Editor
         public int FailedCount { get; }
         public int ErrorCount { get; }
         public int RequiredFailCount { get; }
+        internal int AdvisoryFailCount { get; }
 
         private static IReadOnlyList<CheckItemResult> CopyResults(IReadOnlyList<CheckItemResult> results)
         {
