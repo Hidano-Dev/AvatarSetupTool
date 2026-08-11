@@ -194,7 +194,7 @@ namespace Hidano.AvatarSetupTool.Editor
                         settings);
                 }
 
-                var bothViews = settings.viewMode == CaptureViewMode.Both;
+                var bothViews = settings.CaptureFull && settings.CaptureFace;
                 var stillPattern = EffectivePattern(
                     settings.fileNamePattern, targets.Length > 1, forStill: true, bothViews: bothViews);
                 var videoPattern = EffectivePattern(
@@ -204,7 +204,9 @@ namespace Hidano.AvatarSetupTool.Editor
                     || settings.format == CaptureOutputFormat.ProRes422;
                 var usedNames = new HashSet<string>();
                 var videoFrameCount = Mathf.RoundToInt(VideoFrameRate * settings.SecondsPerRotation);
-                var stepsPerTarget = (Directions.Length + (isVideo ? videoFrameCount : 0)) * settings.ViewCount;
+                var selectedDirectionCount = settings.SelectedDirectionCount(false)
+                    + settings.SelectedDirectionCount(true);
+                var stepsPerTarget = selectedDirectionCount + (isVideo ? videoFrameCount * settings.ViewCount : 0);
                 var total = targets.Length * stepsPerTarget;
                 var step = 0;
                 for (var t = 0; t < targets.Length; t++)
@@ -230,10 +232,18 @@ namespace Hidano.AvatarSetupTool.Editor
 
                     using (var backdrop = new GridBackdrop(preview, fullView, faceView))
                     {
-                        var fullGifFrames = new List<Color32[]>(Directions.Length);
-                        var faceGifFrames = new List<Color32[]>(Directions.Length);
-                        foreach (var (dirName, yaw) in Directions)
+                        var fullGifFrames = new List<Color32[]>(settings.SelectedDirectionCount(false));
+                        var faceGifFrames = new List<Color32[]>(settings.SelectedDirectionCount(true));
+                        for (var directionIndex = 0; directionIndex < Directions.Length; directionIndex++)
                         {
+                            var (dirName, yaw) = Directions[directionIndex];
+                            var fullSelected = settings.IsDirectionSelected(false, directionIndex);
+                            var faceSelected = settings.IsDirectionSelected(true, directionIndex);
+                            if (!fullSelected && !faceSelected)
+                            {
+                                continue;
+                            }
+
                             target.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
 
                             var progressText = $"{captureName}: {dirName}";
@@ -249,7 +259,7 @@ namespace Hidano.AvatarSetupTool.Editor
 
                             var makeGifFrame = settings.format == CaptureOutputFormat.Gif;
 
-                            if (settings.CaptureFull)
+                            if (fullSelected)
                             {
                                 backdrop.Show(showFull: true);
                                 var fullName = ResolveName(stillPattern, dirName, "full",
@@ -264,7 +274,7 @@ namespace Hidano.AvatarSetupTool.Editor
                                 }
                             }
 
-                            if (settings.CaptureFace)
+                            if (faceSelected)
                             {
                                 backdrop.Show(showFull: false);
                                 var faceName = ResolveName(stillPattern, dirName, "BS",
@@ -327,7 +337,8 @@ namespace Hidano.AvatarSetupTool.Editor
                     }
                 }
 
-                var pngCount = targets.Length * Directions.Length * settings.ViewCount;
+                var pngCount = targets.Length * (settings.SelectedDirectionCount(false)
+                    + settings.SelectedDirectionCount(true));
                 var videoCount = targets.Length * settings.ViewCount;
                 var summary = settings.format switch
                 {
@@ -364,10 +375,10 @@ namespace Hidano.AvatarSetupTool.Editor
         /// GIF は全フレームを保持してから書き出すため、フレームを 1 枚ずつ逐次エンコードする
         /// MP4 / ProRes より見積もりが大きくなる (これは仕様)。
         /// </summary>
-        public static long EstimateRequiredBytes(int imageSize, CaptureOutputFormat format, CaptureViewMode viewMode)
+        public static long EstimateRequiredBytes(int imageSize, CaptureOutputFormat format, CaptureSettings settings)
         {
             return EstimateRequiredBytes(
-                imageSize, format, viewMode, SystemInfo.maxTextureSize, SystemInfo.graphicsMemorySize);
+                imageSize, format, settings, SystemInfo.maxTextureSize, SystemInfo.graphicsMemorySize);
         }
 
         /// <summary>
@@ -376,10 +387,9 @@ namespace Hidano.AvatarSetupTool.Editor
         /// 見積もりと実行を一致させる。
         /// </summary>
         internal static long EstimateRequiredBytes(
-            int imageSize, CaptureOutputFormat format, CaptureViewMode viewMode,
+            int imageSize, CaptureOutputFormat format, CaptureSettings settings,
             int maxTextureSize, int graphicsMemoryMb)
         {
-            var viewCount = viewMode == CaptureViewMode.Both ? 2 : 1;
             var renderPixels = (long)imageSize * imageSize;
             var layout = TileLayout.Compute(
                 imageSize, imageSize, TileLayout.PreferredFactor(imageSize, imageSize),
@@ -389,12 +399,14 @@ namespace Hidano.AvatarSetupTool.Editor
             if (format == CaptureOutputFormat.Gif)
             {
                 // 構図ごとに 8 フレームを保持し、量子化でさらに数フレーム分使う
-                bytes += animPixels * 4 * (Directions.Length + 2) * viewCount;
+                var selectedFrames = settings.SelectedDirectionCount(false)
+                    + settings.SelectedDirectionCount(true);
+                bytes += animPixels * 4 * (selectedFrames + settings.ViewCount * 2);
             }
             else if (format == CaptureOutputFormat.Mp4 || format == CaptureOutputFormat.ProRes422)
             {
                 // 逐次エンコードのため縮小済みフレーム 1 枚分のバッファのみ
-                bytes += animPixels * 4 * viewCount;
+                bytes += animPixels * 4 * settings.ViewCount;
             }
 
             return bytes;
@@ -434,26 +446,27 @@ namespace Hidano.AvatarSetupTool.Editor
             var size = (long)settings.NormalizedImageSize;
             var renderPixels = size * size;
             var animPixels = renderPixels / (SuperSampleFactor * SuperSampleFactor);
-            var viewCount = settings.ViewCount;
+            var fullDirectionCount = settings.SelectedDirectionCount(false);
+            var faceDirectionCount = settings.SelectedDirectionCount(true);
 
             // PNG: 実測 0.15 bytes/px 程度 → 0.25 bytes/px で見積もる
-            var bytes = renderPixels / 4 * Directions.Length * viewCount;
+            var bytes = renderPixels / 4 * (fullDirectionCount + faceDirectionCount);
 
             var frames = (long)Mathf.RoundToInt(VideoFrameRate * settings.SecondsPerRotation);
             switch (settings.format)
             {
                 case CaptureOutputFormat.Gif:
                     // 実測 0.16 bytes/px/フレーム程度 → 0.25 bytes/px
-                    bytes += animPixels / 4 * Directions.Length * viewCount;
+                    bytes += animPixels / 4 * (fullDirectionCount + faceDirectionCount);
                     break;
                 case CaptureOutputFormat.Mp4:
                     // MediaEncoder (High) のビットレートは解像度基準でコンテンツ依存が小さい。
                     // 実測 0.04 bit/px/フレーム程度 → 0.1 bit/px
-                    bytes += animPixels * frames / 80 * viewCount;
+                    bytes += animPixels * frames / 80 * settings.ViewCount;
                     break;
                 case CaptureOutputFormat.ProRes422:
                     // 固定品質 (qScale 2) の実測 2.3 bit/px/フレーム程度 → 3 bit/px
-                    bytes += animPixels * 3 / 8 * frames * viewCount;
+                    bytes += animPixels * 3 / 8 * frames * settings.ViewCount;
                     break;
             }
 
@@ -505,10 +518,10 @@ namespace Hidano.AvatarSetupTool.Editor
             var seconds = 0.0;
             foreach (var (full, face) in views)
             {
-                foreach (var (view, capture) in new[]
+                foreach (var (view, capture, isFace) in new[]
                 {
-                    (full, settings.CaptureFull),
-                    (face, settings.CaptureFace),
+                    (full, settings.CaptureFull, false),
+                    (face, settings.CaptureFace, true),
                 })
                 {
                     if (!capture)
@@ -519,13 +532,14 @@ namespace Hidano.AvatarSetupTool.Editor
                     var renderPixels = (double)view.RenderWidth * view.RenderHeight;
                     var stillFactor = StillLayout(view).Factor;
                     var animPixels = (double)view.AnimWidth * view.AnimHeight;
-                    seconds += Directions.Length
+                    var directionCount = settings.SelectedDirectionCount(isFace);
+                    seconds += directionCount
                         * (renderPixels * stillFactor * stillFactor / StillRenderRate
                             + renderPixels / PngEncodeRate);
                     switch (settings.format)
                     {
                         case CaptureOutputFormat.Gif:
-                            seconds += Directions.Length * animPixels / GifEncodeRate;
+                            seconds += directionCount * animPixels / GifEncodeRate;
                             break;
                         case CaptureOutputFormat.Mp4:
                             seconds += frames * (renderPixels / VideoRenderRate + animPixels / Mp4EncodeRate);
@@ -686,7 +700,10 @@ namespace Hidano.AvatarSetupTool.Editor
 
                 if (settings.format == CaptureOutputFormat.Gif)
                 {
-                    gifAccumulated = Math.Max(gifAccumulated, animPixels * 4 * (Directions.Length + 2));
+                    var selectedFrames = settings.SelectedDirectionCount(false)
+                        + settings.SelectedDirectionCount(true);
+                    gifAccumulated = Math.Max(
+                        gifAccumulated, animPixels * 4 * (selectedFrames + settings.ViewCount * 2));
                 }
             }
 

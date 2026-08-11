@@ -84,7 +84,7 @@
   - 完了状態: 旧 JSON 3 通りの移行・新 JSON の往復・正規化を検証する EditMode テストが green になる
   - _Requirements: 5.5, 6.3_
 
-- [ ] 6.2 ModelCaptureService を選択範囲ベースへ更新する
+- [x] 6.2 ModelCaptureService を選択範囲ベースへ更新する
   - 修正: `Editor/ModelCaptureService.cs`、テスト更新: `Tests/Editor/MemoryEstimateTests.cs`、`Tests/Editor/CaptureSmokeTests.cs`、テスト追加: `Tests/Editor/CaptureSelectionTests.cs`
   - 静止画/GIF ループで (ビュー, 方向) の選択を判定してスキップし、動画はビュー有効時のみ出力する。PNG 出力枚数・進捗ステップ数を選択数ベースへ変更する
   - 概算 API (`EstimateRequiredBytes` / `EstimateOutputBytes` / `EstimateCaptureSeconds`) の `CaptureViewMode` 依存を選択数ベースへ変更し、呼び出し側とテストを同時更新する。`EffectivePattern` の bothViews 判定は `CaptureFull && CaptureFace` へ置き換える

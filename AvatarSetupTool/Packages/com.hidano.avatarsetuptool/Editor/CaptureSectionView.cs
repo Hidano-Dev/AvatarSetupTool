@@ -264,7 +264,7 @@ namespace Hidano.AvatarSetupTool.Editor
         private void DrawMemoryEstimate()
         {
             EditorGUILayout.Space();
-            var required = ModelCaptureService.EstimateRequiredBytes(settings.NormalizedImageSize, settings.format, settings.viewMode);
+            var required = ModelCaptureService.EstimateRequiredBytes(settings.NormalizedImageSize, settings.format, settings);
             var budget = ModelCaptureService.MemoryBudgetBytes;
             var requiredMb = required / (1024 * 1024);
             if (required > budget)

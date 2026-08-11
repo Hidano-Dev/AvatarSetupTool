@@ -15,6 +15,15 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
         private const int MaxTextureSize = 16384;
         private const int GraphicsMemoryMb = 8192;
 
+        private static CaptureSettings Settings(CaptureViewMode viewMode)
+        {
+            return new CaptureSettings
+            {
+                fullDirectionMask = viewMode == CaptureViewMode.FaceOnly ? 0 : CaptureSettings.AllDirectionsMask,
+                faceDirectionMask = viewMode == CaptureViewMode.FullOnly ? 0 : CaptureSettings.AllDirectionsMask,
+            };
+        }
+
         /// <summary>
         /// 旧経路 (Texture2D + EncodeToPNG) 時代の見積もり式。置換前の実装を比較基準として保持する:
         /// RT + 読み戻し Texture2D + GetPixels32 + PNG エンコードバッファ (4 bytes/px × 4)
@@ -52,7 +61,7 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
             int imageSize, CaptureOutputFormat format, CaptureViewMode viewMode)
         {
             var estimate = ModelCaptureService.EstimateRequiredBytes(
-                imageSize, format, viewMode, MaxTextureSize, GraphicsMemoryMb);
+                imageSize, format, Settings(viewMode), MaxTextureSize, GraphicsMemoryMb);
 
             Assert.That(estimate, Is.LessThanOrEqualTo(LegacyEstimate(imageSize, format, viewMode)));
         }
@@ -64,7 +73,7 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
             // 旧式では 8K/Both/GIF が予算超過で誤拒否されていた環境で、新式は予算内に収まる
             var budget = 8192L * 1024 * 1024 / 2;
             var estimate = ModelCaptureService.EstimateRequiredBytes(
-                8192, CaptureOutputFormat.Gif, CaptureViewMode.Both, MaxTextureSize, GraphicsMemoryMb);
+                8192, CaptureOutputFormat.Gif, Settings(CaptureViewMode.Both), MaxTextureSize, GraphicsMemoryMb);
 
             Assert.That(estimate, Is.LessThanOrEqualTo(budget), "新見積もりが 8K を誤拒否しないこと");
             Assert.That(LegacyEstimate(8192, CaptureOutputFormat.Gif, CaptureViewMode.Both),
@@ -82,7 +91,7 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
 
             Assert.That(
                 ModelCaptureService.EstimateRequiredBytes(
-                    8192, CaptureOutputFormat.ImagesOnly, CaptureViewMode.FullOnly,
+                    8192, CaptureOutputFormat.ImagesOnly, Settings(CaptureViewMode.FullOnly),
                     MaxTextureSize, GraphicsMemoryMb),
                 Is.EqualTo(expected));
         }
@@ -99,7 +108,7 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
 
             var newGifPart = GifPart((size, format, viewMode) =>
                 ModelCaptureService.EstimateRequiredBytes(
-                    size, format, viewMode, MaxTextureSize, GraphicsMemoryMb));
+                    size, format, Settings(viewMode), MaxTextureSize, GraphicsMemoryMb));
 
             Assert.That(newGifPart, Is.EqualTo(GifPart(LegacyEstimate)));
         }
@@ -110,10 +119,10 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
             // タイル読み戻し項が環境値由来のレイアウト (辺長上限) に追随することを確認する。
             // maxTextureSize 2048 では 4096px 級タイルが確保できないため見積もりが小さくなる
             var constrained = ModelCaptureService.EstimateRequiredBytes(
-                8192, CaptureOutputFormat.ImagesOnly, CaptureViewMode.FullOnly,
+                8192, CaptureOutputFormat.ImagesOnly, Settings(CaptureViewMode.FullOnly),
                 maxTextureSize: 2048, graphicsMemoryMb: GraphicsMemoryMb);
             var normal = ModelCaptureService.EstimateRequiredBytes(
-                8192, CaptureOutputFormat.ImagesOnly, CaptureViewMode.FullOnly,
+                8192, CaptureOutputFormat.ImagesOnly, Settings(CaptureViewMode.FullOnly),
                 MaxTextureSize, GraphicsMemoryMb);
 
             var renderPixels = 8192L * 8192L;
