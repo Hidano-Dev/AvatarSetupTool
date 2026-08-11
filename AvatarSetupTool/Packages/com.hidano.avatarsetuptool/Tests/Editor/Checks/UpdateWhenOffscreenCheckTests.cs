@@ -75,6 +75,74 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
             }
         }
 
+        [Test]
+        public void ApplyFix_EnablesDisabledRenderersAndRegistersEachEdit()
+        {
+            var root = new GameObject("Avatar");
+            var first = root.AddComponent<SkinnedMeshRenderer>();
+            var child = new GameObject("Body");
+            child.transform.SetParent(root.transform);
+            var second = child.AddComponent<SkinnedMeshRenderer>();
+            var registered = 0;
+            var check = CreateCheck();
+            try
+            {
+                var fixContext = new CheckFixContext(
+                    new CheckContext(root),
+                    true,
+                    _ => registered++);
+
+                var result = check.ApplyFix(fixContext);
+
+                Assert.That(check.SupportsFix, Is.True);
+                Assert.That(result.FixedCount, Is.EqualTo(2));
+                Assert.That(result.Skipped, Is.Empty);
+                Assert.That(registered, Is.EqualTo(2));
+                Assert.That(first.updateWhenOffscreen, Is.True);
+                Assert.That(second.updateWhenOffscreen, Is.True);
+                Assert.That(check.Evaluate(new CheckContext(root)).Passed, Is.True);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(check);
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
+        [Test]
+        public void ApplyFix_SkipsAllRenderersWhenComponentEditsCannotPersist()
+        {
+            var root = new GameObject("Avatar");
+            var first = root.AddComponent<SkinnedMeshRenderer>();
+            var child = new GameObject("Body");
+            child.transform.SetParent(root.transform);
+            var second = child.AddComponent<SkinnedMeshRenderer>();
+            var registered = 0;
+            var check = CreateCheck();
+            try
+            {
+                var fixContext = new CheckFixContext(
+                    new CheckContext(root),
+                    false,
+                    _ => registered++);
+
+                var result = check.ApplyFix(fixContext);
+
+                Assert.That(result.FixedCount, Is.EqualTo(0));
+                Assert.That(result.Skipped, Has.Count.EqualTo(2));
+                Assert.That(result.Skipped[0].Message, Does.Contain("永続"));
+                Assert.That(result.Skipped[1].Message, Does.Contain("永続"));
+                Assert.That(registered, Is.EqualTo(0));
+                Assert.That(first.updateWhenOffscreen, Is.False);
+                Assert.That(second.updateWhenOffscreen, Is.False);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(check);
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
         private static AvatarCheckDefinition CreateCheck()
         {
             var type = typeof(AvatarCheckDefinition).Assembly.GetType(CheckTypeName);

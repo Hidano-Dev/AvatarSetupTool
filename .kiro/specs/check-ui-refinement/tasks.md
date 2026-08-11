@@ -29,7 +29,7 @@
   - _Requirements: 2.1_
 
 - [ ] 3. ビルトイン Fix の実装
-- [ ] 3.1 (P) UpdateWhenOffscreen の Fix を実装する
+- [x] 3.1 (P) UpdateWhenOffscreen の Fix を実装する
   - 修正: `Editor/Checks/UpdateWhenOffscreenCheck.cs`、テスト追加: `Tests/Editor/Checks/UpdateWhenOffscreenCheckTests.cs`
   - 再走査方式で `updateWhenOffscreen == false` の SkinnedMeshRenderer を検出し、`RegisterComponentEdit` 後に true へ設定する。`CanPersistComponentEdits == false` の場合は修正せず理由付き Skipped として報告する
   - 完了状態: Fix 後の再 Evaluate が合格になること、保存不能コンテキストで全件スキップされることを検証する EditMode テストが green になる
