@@ -20,8 +20,21 @@ namespace Hidano.AvatarSetupTool.Editor
             { "5 秒で 1 周", "10 秒で 1 周", "20 秒で 1 周", "カスタム" };
         private static readonly string[] ViewModeLabels = { "全身のみ", "顔のみ", "全部" };
 
-        private static readonly string[] DirectionLabels =
-            { "000", "045", "090", "135", "180", "225", "270", "315" };
+        /// <summary>
+        /// 方向トグルの表示ラベル。index は ModelCaptureService.Directions (000〜315) と対応し、
+        /// カメラ固定・モデル yaw 回転の配置からモデル自身の向きで表す (ファイル名は従来どおり度数)。
+        /// </summary>
+        private static readonly GUIContent[] DirectionLabels =
+        {
+            new GUIContent("正面", "ファイル名: 000"),
+            new GUIContent("左前", "ファイル名: 045"),
+            new GUIContent("左", "ファイル名: 090"),
+            new GUIContent("左後", "ファイル名: 135"),
+            new GUIContent("背面", "ファイル名: 180"),
+            new GUIContent("右後", "ファイル名: 225"),
+            new GUIContent("右", "ファイル名: 270"),
+            new GUIContent("右前", "ファイル名: 315"),
+        };
         private const float DirectionToggleWidth = 48f;
 
         private CaptureSettings settings = new CaptureSettings();

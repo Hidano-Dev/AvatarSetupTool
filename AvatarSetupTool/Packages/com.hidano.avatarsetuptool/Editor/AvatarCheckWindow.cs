@@ -9,7 +9,7 @@ namespace Hidano.AvatarSetupTool.Editor
     /// <summary>アバターのチェック対象指定、実行、結果表示を行う統合ウィンドウ。</summary>
     internal sealed class AvatarCheckWindow : EditorWindow
     {
-        private const string WindowTitle = "Avatar Check";
+        private const string WindowTitle = "Avatar Post Check Tools";
         private const string WindowPrefsKey = "Hidano.AvatarSetupTool.AvatarCheck.Window";
 
         [Serializable]
@@ -24,6 +24,7 @@ namespace Hidano.AvatarSetupTool.Editor
         private CheckRunReport report;
         private string validationMessage;
         private string fixMessage;
+        private MessageType fixMessageType = MessageType.Info;
         private Vector2 resultScroll;
         private readonly WindowState windowState = new WindowState();
         private CaptureSectionView captureSection;
@@ -99,9 +100,9 @@ namespace Hidano.AvatarSetupTool.Editor
             if (windowState.selectedTab == 0)
             {
                 DrawSummary();
-                DrawFixAll();
                 EditorGUILayout.Space(4f);
                 DrawCheckContent();
+                DrawFixAll();
                 DrawResults();
             }
             else if (captureSection != null)
@@ -382,7 +383,7 @@ namespace Hidano.AvatarSetupTool.Editor
             }
 
             if (!string.IsNullOrEmpty(fixMessage))
-                EditorGUILayout.HelpBox(fixMessage, MessageType.Info);
+                EditorGUILayout.HelpBox(fixMessage, fixMessageType);
         }
 
         private List<ResolvedCheckItem> GetFixableFailedItems()
@@ -449,6 +450,11 @@ namespace Hidano.AvatarSetupTool.Editor
             fixMessage = $"{fixedCount} 件修正 / {skippedCount} 件スキップ";
             if (details.Count > 0)
                 fixMessage += Environment.NewLine + string.Join(Environment.NewLine, details);
+
+            // 1 件も修正できなかった場合 (FBX 対象のコンポーネント修正など) は理由を見落とさないよう警告にする
+            fixMessageType = fixedCount == 0 && (skippedCount > 0 || details.Count > 0)
+                ? MessageType.Warning
+                : MessageType.Info;
 
             ShowNotification($"{fixedCount} 件修正 / {skippedCount} 件スキップ");
             RunChecks();
