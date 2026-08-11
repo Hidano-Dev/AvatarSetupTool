@@ -1,6 +1,7 @@
 using System.Reflection;
 using NUnit.Framework;
 using UnityEditor;
+using UnityEngine;
 
 namespace Hidano.AvatarSetupTool.Editor.Tests
 {
@@ -61,6 +62,23 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
             Assert.That(settings.IsDirectionSelected(false, 1), Is.False);
             Assert.That(settings.IsDirectionSelected(false, 8), Is.False);
             Assert.That(settings.ViewCount, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void EmptyCaptureRange_ReturnsValidationError()
+        {
+            EditorPrefs.DeleteKey(SettingsPrefsKey);
+            var view = new CaptureSectionView();
+            var settings = GetSettings(view);
+            settings.fullDirectionMask = 0;
+            settings.faceDirectionMask = 0;
+
+            var method = typeof(CaptureSectionView).GetMethod(
+                "ValidationError", BindingFlags.Instance | BindingFlags.NonPublic);
+            var error = (string)method.Invoke(view, new object[] { new GameObject("CaptureValidationTarget") });
+
+            Assert.That(error, Does.Contain("1"));
+            UnityEngine.Object.DestroyImmediate(GameObject.Find("CaptureValidationTarget"));
         }
 
         private static CaptureSettings GetSettings(CaptureSectionView view)

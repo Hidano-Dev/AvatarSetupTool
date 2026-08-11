@@ -76,7 +76,7 @@
   - 完了状態: コンパイルが通り既存テストが green のまま、タブ切り替え・状態保持・再起動後の復元が Unity 上で確認できる
   - _Requirements: 4.1, 4.2, 4.3, 4.4_
 
-- [ ] 6. 撮影範囲のマトリクス選択
+- [x] 6. 撮影範囲のマトリクス選択
 - [x] 6.1 CaptureSettings の方向マスクと移行を実装する
   - 修正: `Editor/CaptureSettings.cs`、`Editor/CaptureSectionView.cs` (LoadSettings のみ)、テスト `Tests/Editor/CaptureSettingsMigrationTests.cs`
   - `fullDirectionMask` / `faceDirectionMask` (既定 0xFF、bit 順 = Directions 配列順) と派生プロパティ (CaptureFull / CaptureFace / ViewCount / SelectedDirectionCount / IsDirectionSelected) を追加する
@@ -91,7 +91,7 @@
   - 完了状態: 部分選択時の PNG 枚数・概算の対応と全選択時の従来同等出力を検証する EditMode テストが green になり、既存キャプチャ系テストが更新後すべて green になる
   - _Requirements: 5.3, 5.4, 5.7_
 
-- [ ] 6.3 撮影範囲マトリクス UI と検証を実装する
+- [x] 6.3 撮影範囲マトリクス UI と検証を実装する
   - 修正: `Editor/CaptureSectionView.cs`
   - 撮影範囲ドロップダウンを、全身・顔 各行のマスターチェックボックス (部分選択は showMixedValue で mixed 表示) + 000〜315 の固定幅個別トグルへ置き換える。変更は既存の SaveSettings フローで保存する
   - 選択 0 件時は ValidationError で撮影開始を無効化し「撮影範囲を 1 つ以上選択してください。」を表示する。ファイル名プレビューと概算表示を選択範囲ベースへ更新する

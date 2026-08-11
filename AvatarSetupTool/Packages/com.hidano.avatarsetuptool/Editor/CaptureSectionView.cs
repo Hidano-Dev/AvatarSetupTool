@@ -20,6 +20,10 @@ namespace Hidano.AvatarSetupTool.Editor
             { "5 秒で 1 周", "10 秒で 1 周", "20 秒で 1 周", "カスタム" };
         private static readonly string[] ViewModeLabels = { "全身のみ", "顔のみ", "全部" };
 
+        private static readonly string[] DirectionLabels =
+            { "000", "045", "090", "135", "180", "225", "270", "315" };
+        private const float DirectionToggleWidth = 48f;
+
         private CaptureSettings settings = new CaptureSettings();
         private bool customSize;
         private Vector2 scroll;
@@ -42,9 +46,7 @@ namespace Hidano.AvatarSetupTool.Editor
             EditorGUILayout.Space();
 
             settings.format = (CaptureOutputFormat)EditorGUILayout.Popup("出力形式", (int)settings.format, FormatLabels);
-            settings.viewMode = (CaptureViewMode)EditorGUILayout.Popup(
-                new GUIContent("撮影範囲", "全身と顔アップのどちらの構図を撮影するか"),
-                (int)settings.viewMode, ViewModeLabels);
+            DrawCaptureRangeMatrix();
             settings.includeDebugInfo = EditorGUILayout.Toggle(
                 new GUIContent("デバッグ情報を記録", "出所情報を debug_info.md と PNG メタデータへ記録します"),
                 settings.includeDebugInfo);
@@ -84,6 +86,60 @@ namespace Hidano.AvatarSetupTool.Editor
             }
 
             EditorGUILayout.EndScrollView();
+        }
+
+        private void DrawCaptureRangeMatrix()
+        {
+            EditorGUILayout.Space();
+            EditorGUILayout.LabelField("撮影範囲", EditorStyles.boldLabel);
+            DrawDirectionRow("全身", false);
+            DrawDirectionRow("顔", true);
+        }
+
+        private void DrawDirectionRow(string label, bool face)
+        {
+            var mask = (face ? settings.faceDirectionMask : settings.fullDirectionMask) & CaptureSettings.AllDirectionsMask;
+            var selectedCount = CountBits(mask);
+            var allSelected = selectedCount == DirectionLabels.Length;
+            var mixed = selectedCount > 0 && !allSelected;
+
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                EditorGUI.showMixedValue = mixed;
+                EditorGUI.BeginChangeCheck();
+                var master = EditorGUILayout.ToggleLeft(label, allSelected, GUILayout.Width(DirectionToggleWidth));
+                var masterChanged = EditorGUI.EndChangeCheck();
+                EditorGUI.showMixedValue = false;
+                if (masterChanged)
+                {
+                    SetDirectionMask(face, master ? CaptureSettings.AllDirectionsMask : 0);
+                    mask = master ? CaptureSettings.AllDirectionsMask : 0;
+                }
+
+                for (var i = 0; i < DirectionLabels.Length; i++)
+                {
+                    var selected = (mask & (1 << i)) != 0;
+                    var next = EditorGUILayout.ToggleLeft(DirectionLabels[i], selected, GUILayout.Width(DirectionToggleWidth));
+                    if (next != selected)
+                    {
+                        mask = next ? mask | (1 << i) : mask & ~(1 << i);
+                        SetDirectionMask(face, mask);
+                    }
+                }
+            }
+        }
+
+        private void SetDirectionMask(bool face, int mask)
+        {
+            if (face) settings.faceDirectionMask = mask & CaptureSettings.AllDirectionsMask;
+            else settings.fullDirectionMask = mask & CaptureSettings.AllDirectionsMask;
+        }
+
+        private static int CountBits(int mask)
+        {
+            var count = 0;
+            for (var i = 0; i < DirectionLabels.Length; i++) count += (mask >> i) & 1;
+            return count;
         }
 
         private void LoadSettings()
@@ -236,7 +292,7 @@ namespace Hidano.AvatarSetupTool.Editor
             }
 
             var effectivePattern = ModelCaptureService.EffectivePattern(
-                settings.fileNamePattern, false, true, settings.viewMode == CaptureViewMode.Both);
+                settings.fileNamePattern, false, true, settings.CaptureFull && settings.CaptureFace);
             var viewLabel = settings.viewMode == CaptureViewMode.FaceOnly ? "BS" : "full";
             var preview = CaptureFileName.Resolve(effectivePattern, "Model", "Target", "000", viewLabel,
                 settings.NormalizedImageSize, settings.NormalizedImageSize, DateTime.Now, settings.take);
@@ -284,6 +340,7 @@ namespace Hidano.AvatarSetupTool.Editor
 
         private string ValidationError(GameObject target)
         {
+            if (target != null && settings.ViewCount == 0) return "撮影範囲を 1 つ以上選択してください。";
             if (target == null) return "撮影対象を指定してください。";
             if (string.IsNullOrEmpty(settings.outputRoot)) return "出力先フォルダを指定してください。";
             if (!Directory.Exists(settings.outputRoot)) return $"出力先フォルダが存在しません: {settings.outputRoot}";
