@@ -475,7 +475,7 @@ namespace Hidano.AvatarSetupTool.Editor
             resultScroll = EditorGUILayout.BeginScrollView(resultScroll);
             foreach (var result in report.Results)
             {
-                var color = CheckSeverityUi.GetColor(result.AppliedSeverity);
+                var color = CheckStatusUi.GetStatusColor(result.Status, result.AppliedSeverity);
                 var previous = GUI.color;
                 GUI.color = color;
                 EditorGUILayout.LabelField("●", GUILayout.Width(18f));

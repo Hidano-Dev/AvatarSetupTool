@@ -31,6 +31,40 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
         }
 
         [Test]
+        public void GetStatusColor_PassedIsGreen_FailedUsesSeverityColor()
+        {
+            var green = Parse("#3FB950");
+            var red = Parse("#E5534B");
+            var yellow = Parse("#D4A72C");
+            var gray = Parse("#8B949E");
+
+            var cases = new (CheckStatus Status, CheckSeverity Severity, UnityEngine.Color Expected)[]
+            {
+                (CheckStatus.Passed, CheckSeverity.Required, green),
+                (CheckStatus.Passed, CheckSeverity.Recommended, green),
+                (CheckStatus.Passed, CheckSeverity.Info, green),
+                (CheckStatus.Error, CheckSeverity.Recommended, red),
+                (CheckStatus.Failed, CheckSeverity.Required, red),
+                (CheckStatus.Failed, CheckSeverity.Recommended, yellow),
+                (CheckStatus.Failed, CheckSeverity.Info, gray)
+            };
+
+            foreach (var (status, severity, expected) in cases)
+            {
+                Assert.That(
+                    CheckStatusUi.GetStatusColor(status, severity),
+                    Is.EqualTo(expected),
+                    $"status={status}, severity={severity}");
+            }
+        }
+
+        private static UnityEngine.Color Parse(string html)
+        {
+            Assert.That(UnityEngine.ColorUtility.TryParseHtmlString(html, out var color), Is.True);
+            return color;
+        }
+
+        [Test]
         public void CheckRunReport_CountsFailedNonRequiredItemsAsAdvisory()
         {
             var report = new CheckRunReport(
