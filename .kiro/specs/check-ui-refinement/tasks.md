@@ -62,7 +62,7 @@
   - _Requirements: 2.4, 2.5, 2.6, 2.7, 3.4_
 
 - [ ] 5. ウィンドウ UI 統合 (Fix ボタン + タブ分割)
-- [ ] 5.1 Fix / Fix All ボタンと修正結果通知を実装する
+- [x] 5.1 Fix / Fix All ボタンと修正結果通知を実装する
   - 修正: `Editor/AvatarCheckWindow.cs`
   - 失敗中かつ SupportsFix の結果行に「Fix」ボタンを表示し、押下で当該 1 項目の CheckFixSession を実行 → 完了後にチェックを自動再実行する。定義参照はカタログの ResolvedCheckItem を ID で引き、解決できない項目はボタンを出さない
   - サマリ直下に「Fix All ({n} 項目)」ボタンを表示し、対象項目数とインポータ変更が Undo 不可である旨の確認ダイアログを経て全対象を実行する。実行後は「{fixed} 件修正 / {skipped} 件スキップ」を通知し、スキップ・失敗詳細を HelpBox で表示する

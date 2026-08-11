@@ -24,6 +24,7 @@ namespace Hidano.AvatarSetupTool.Editor
         private CheckItemCatalog catalog;
         private CheckRunReport report;
         private string validationMessage;
+        private string fixMessage;
         private Vector2 resultScroll;
         private readonly WindowState windowState = new WindowState();
         private CaptureSectionView captureSection;
@@ -42,6 +43,7 @@ namespace Hidano.AvatarSetupTool.Editor
             window.target = Selection.activeObject as GameObject;
             window.report = null;
             window.validationMessage = null;
+            window.fixMessage = null;
             window.Repaint();
         }
 
@@ -81,10 +83,12 @@ namespace Hidano.AvatarSetupTool.Editor
                 target = selected;
                 report = null;
                 validationMessage = null;
+                fixMessage = null;
                 expandedFindings.Clear();
             }
 
             DrawSummary();
+            DrawFixAll();
             EditorGUILayout.Space(4f);
             var checkExpanded = EditorGUILayout.Foldout(
                 windowState.checkSectionExpanded, "チェック", true, EditorStyles.foldoutHeader);
@@ -297,6 +301,103 @@ namespace Hidano.AvatarSetupTool.Editor
             EditorGUILayout.HelpBox(message, type);
         }
 
+        private void DrawFixAll()
+        {
+            var fixableItems = GetFixableFailedItems();
+            using (new EditorGUI.DisabledScope(fixableItems.Count == 0))
+            {
+                if (GUILayout.Button($"Fix All ({fixableItems.Count} 項目)", GUILayout.Height(26f)))
+                {
+                    if (EditorUtility.DisplayDialog(
+                        "Fix All",
+                        $"{fixableItems.Count} 項目を修正します。\nインポータ設定の変更は Undo できません。",
+                        "実行",
+                        "キャンセル"))
+                    {
+                        RunFixes(fixableItems);
+                        GUIUtility.ExitGUI();
+                    }
+                }
+            }
+
+            if (!string.IsNullOrEmpty(fixMessage))
+                EditorGUILayout.HelpBox(fixMessage, MessageType.Info);
+        }
+
+        private List<ResolvedCheckItem> GetFixableFailedItems()
+        {
+            var items = new List<ResolvedCheckItem>();
+            if (report == null || catalog == null)
+                return items;
+
+            foreach (var result in report.Results)
+            {
+                if (result.Status != CheckStatus.Failed)
+                    continue;
+
+                var item = FindCatalogItem(result.Id);
+                if (item != null && item.Definition.SupportsFix)
+                    items.Add(item);
+            }
+
+            return items;
+        }
+
+        private ResolvedCheckItem FindCatalogItem(string id)
+        {
+            if (catalog == null || string.IsNullOrEmpty(id))
+                return null;
+
+            foreach (var item in catalog.Items)
+            {
+                if (item != null && item.Definition != null &&
+                    string.Equals(item.Definition.CheckId, id, StringComparison.Ordinal))
+                    return item;
+            }
+
+            return null;
+        }
+
+        private void RunFixes(IReadOnlyList<ResolvedCheckItem> items)
+        {
+            if (items == null || items.Count == 0 || target == null)
+                return;
+
+            var result = CheckFixSession.Run(target, items);
+            var fixedCount = 0;
+            var skippedCount = 0;
+            var details = new List<string>();
+
+            foreach (var itemResult in result.Items)
+            {
+                if (!itemResult.Succeeded)
+                {
+                    details.Add($"{itemResult.Item.Definition.DisplayName}: {itemResult.Exception.Message}");
+                    continue;
+                }
+
+                fixedCount += itemResult.Result.FixedCount;
+                skippedCount += itemResult.Result.Skipped.Count;
+                foreach (var skipped in itemResult.Result.Skipped)
+                    details.Add($"{itemResult.Item.Definition.DisplayName}: {skipped.Message}");
+            }
+
+            if (result.SessionException != null)
+                details.Add(result.SessionException.Message);
+
+            fixMessage = $"{fixedCount} 件修正 / {skippedCount} 件スキップ";
+            if (details.Count > 0)
+                fixMessage += Environment.NewLine + string.Join(Environment.NewLine, details);
+
+            ShowNotification($"{fixedCount} 件修正 / {skippedCount} 件スキップ");
+            RunChecks();
+        }
+
+        private void ShowNotification(string message)
+        {
+            ShowNotification(new GUIContent(message));
+        }
+
         private void DrawResults()
         {
             if (report == null)
@@ -321,6 +422,14 @@ namespace Hidano.AvatarSetupTool.Editor
                         EditorGUILayout.LabelField(result.DisplayName, EditorStyles.boldLabel);
                         GUILayout.FlexibleSpace();
                         EditorGUILayout.LabelField(status, GUILayout.Width(55f));
+
+                        var item = result.Status == CheckStatus.Failed ? FindCatalogItem(result.Id) : null;
+                        if (item != null && item.Definition.SupportsFix &&
+                            GUILayout.Button("Fix", GUILayout.Width(48f)))
+                        {
+                            RunFixes(new[] { item });
+                            GUIUtility.ExitGUI();
+                        }
                     }
 
                     EditorGUILayout.LabelField(SeverityLabel(result.AppliedSeverity), EditorStyles.miniLabel);
