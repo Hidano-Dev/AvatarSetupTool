@@ -35,7 +35,7 @@
   - 完了状態: Fix 後の再 Evaluate が合格になること、保存不能コンテキストで全件スキップされることを検証する EditMode テストが green になる
   - _Requirements: 2.2, 2.4, 2.6_
 
-- [ ] 3.2 (P) FBX インポータ設定の Fix を実装する
+- [x] 3.2 (P) FBX インポータ設定の Fix を実装する
   - 修正: `Editor/Checks/FbxImportSettingsCheck.cs`、テスト追加: `Tests/Editor/Checks/FbxImportSettingsCheckIntegrationTests.cs`
   - 不適合の設定 (isReadable / animationType=Human / importBlendShapeNormals=Import) のみを ModelImporter へ適用し `SaveAndReimport` する。元 FBX を特定できない Avatar は Skipped として報告する
   - 完了状態: 最小バイナリ FBX フィクスチャで設定不適合 → Fix → 再 Evaluate 合格の統合テストが green になる

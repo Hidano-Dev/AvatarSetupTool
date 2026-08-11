@@ -5,6 +5,7 @@ using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
 
 namespace Hidano.AvatarSetupTool.Editor.Tests
 {
@@ -70,6 +71,61 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
                     Assert.That(result.Findings.Select(finding => finding.Message), Has.Some.Contains("importBlendShapeNormals"));
                     Assert.That(result.Findings.Single(finding => finding.Message.Contains("animationType")).Message,
                         Does.Contain("Generic アバターとして運用する場合"));
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(check);
+            }
+        }
+
+        [Test]
+        public void ApplyFix_RepairsAllThreeSettingsAndEvaluatePasses()
+        {
+            var importer = AssetImporter.GetAtPath(AssetPath) as ModelImporter;
+            Assert.That(importer, Is.Not.Null);
+
+            importer.isReadable = false;
+            importer.animationType = ModelImporterAnimationType.Generic;
+            importer.importBlendShapeNormals = ModelImporterNormals.None;
+            importer.SaveAndReimport();
+
+            var asset = AssetDatabase.LoadAssetAtPath<GameObject>(AssetPath);
+            Assert.That(asset, Is.Not.Null);
+
+            var check = CreateCheck();
+            try
+            {
+                using (var instance = TemporaryAvatarInstance.Create(asset))
+                {
+                    var avatarRoot = new GameObject("AvatarRoot");
+                    SceneManager.MoveGameObjectToScene(avatarRoot, instance.Root.scene);
+                    instance.Root.transform.SetParent(avatarRoot.transform, false);
+                    var animator = avatarRoot.AddComponent<Animator>();
+                    var avatar = AvatarBuilder.BuildGenericAvatar(avatarRoot, string.Empty);
+                    animator.avatar = avatar;
+
+                    LogAssert.ignoreFailingMessages = true;
+                    CheckFixResult fixResult;
+                    try
+                    {
+                        fixResult = check.ApplyFix(new CheckFixContext(
+                            new CheckContext(avatarRoot),
+                            canPersistComponentEdits: false,
+                            registerComponentEdit: _ => { }));
+                    }
+                    finally
+                    {
+                        LogAssert.ignoreFailingMessages = false;
+                    }
+
+                    Assert.That(fixResult.FixedCount, Is.EqualTo(3));
+                    Assert.That(fixResult.Skipped.Count, Is.EqualTo(0));
+
+                    var result = check.Evaluate(new CheckContext(avatarRoot));
+                    Assert.That(result.Passed, Is.True,
+                        string.Join(" | ", result.Findings.Select(finding => finding.Message)));
+                    Assert.That(result.Findings.Count, Is.EqualTo(0));
                 }
             }
             finally
