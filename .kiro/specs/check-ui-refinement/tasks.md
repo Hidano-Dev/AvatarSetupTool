@@ -61,7 +61,7 @@
   - 完了状態: シーン対象の Undo 可能な修正、プレハブアセットへの保存反映、例外項目の隔離を検証する EditMode テストが green になる
   - _Requirements: 2.4, 2.5, 2.6, 2.7, 3.4_
 
-- [ ] 5. ウィンドウ UI 統合 (Fix ボタン + タブ分割)
+- [x] 5. ウィンドウ UI 統合 (Fix ボタン + タブ分割)
 - [x] 5.1 Fix / Fix All ボタンと修正結果通知を実装する
   - 修正: `Editor/AvatarCheckWindow.cs`
   - 失敗中かつ SupportsFix の結果行に「Fix」ボタンを表示し、押下で当該 1 項目の CheckFixSession を実行 → 完了後にチェックを自動再実行する。定義参照はカタログの ResolvedCheckItem を ID で引き、解決できない項目はボタンを出さない
