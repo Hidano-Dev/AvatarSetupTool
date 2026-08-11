@@ -79,6 +79,44 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
         }
 
         [Test]
+        public void ApplyFix_RepairsMaxTextureSizeAndEvaluatePasses()
+        {
+            var importer = AssetImporter.GetAtPath(AssetPath) as TextureImporter;
+            Assert.That(importer, Is.Not.Null);
+            importer.maxTextureSize = 2048;
+            importer.SaveAndReimport();
+
+            var root = new GameObject("Avatar");
+            var renderer = root.AddComponent<MeshRenderer>();
+            var material = new Material(Shader.Find("Standard"));
+            material.mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(AssetPath);
+            renderer.sharedMaterial = material;
+            var check = CreateCheck();
+            try
+            {
+                var fixResult = check.ApplyFix(new CheckFixContext(
+                    new CheckContext(root),
+                    canPersistComponentEdits: false,
+                    registerComponentEdit: _ => { }));
+
+                Assert.That(fixResult.FixedCount, Is.EqualTo(1));
+                Assert.That(fixResult.Skipped, Is.Empty);
+
+                importer = AssetImporter.GetAtPath(AssetPath) as TextureImporter;
+                Assert.That(importer.maxTextureSize, Is.EqualTo(4096));
+                var result = check.Evaluate(new CheckContext(root));
+                Assert.That(result.Passed, Is.True);
+                Assert.That(result.Findings, Is.Empty);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(material);
+                UnityEngine.Object.DestroyImmediate(check);
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
+        [Test]
         public void Evaluate_PassesWithInfoWhenNoTexturesAreReferenced()
         {
             var root = new GameObject("Avatar");

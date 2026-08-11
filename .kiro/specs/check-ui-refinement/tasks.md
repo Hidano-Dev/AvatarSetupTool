@@ -41,7 +41,7 @@
   - 完了状態: 最小バイナリ FBX フィクスチャで設定不適合 → Fix → 再 Evaluate 合格の統合テストが green になる
   - _Requirements: 2.2, 2.4, 2.6_
 
-- [ ] 3.3 (P) テクスチャ maxTextureSize の Fix を実装する
+- [x] 3.3 (P) テクスチャ maxTextureSize の Fix を実装する
   - 修正: `Editor/Checks/TextureMaxSizeCheck.cs`、テスト追加: `Tests/Editor/Checks/TextureMaxSizeCheckTests.cs`
   - `TextureMaxSizeValidator.Validate` の Issue に基づき `TextureImporter.maxTextureSize` を算出値へ設定する。複数枚は `StartAssetEditing`/`StopAssetEditing` (try/finally) で束ねて再インポートする
   - 完了状態: 一時テクスチャフィクスチャで不一致 → Fix → 再 Evaluate 合格の統合テストが green になる
