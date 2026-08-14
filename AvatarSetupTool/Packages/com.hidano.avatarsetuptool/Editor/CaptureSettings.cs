@@ -100,6 +100,7 @@ namespace Hidano.AvatarSetupTool.Editor
         /// <summary>
         /// 出所デバッグ情報 (元 FBX のエクスポート情報や Prefab の git コミットなど) を
         /// 出力フォルダの debug_info.md へ書き出し、PNG のメタデータ (iTXt) にも埋め込む。
+        /// 静止画・動画と同列の出力グループで、これだけを有効にして単体で書き出すこともできる。
         /// </summary>
         public bool includeDebugInfo;
 

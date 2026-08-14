@@ -9,6 +9,9 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
     {
         private const string Folder = "Assets/CheckItemCatalogTests";
 
+        /// <summary>ビルトインチェックの件数。アセット由来の項目はこの直後から並ぶ。</summary>
+        private const int BuiltinCount = 8;
+
         [SetUp]
         public void SetUp()
         {
@@ -33,10 +36,10 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
 
             var catalog = CheckItemCatalog.Load(new[] { Folder });
 
-            Assert.That(catalog.Items, Has.Count.EqualTo(4));
+            Assert.That(catalog.Items, Has.Count.EqualTo(BuiltinCount + 1));
             Assert.That(catalog.Items[0].SourceAssetPath, Is.Null);
-            Assert.That(catalog.Items[3].Definition.CheckId, Is.EqualTo("test.valid"));
-            Assert.That(catalog.Items[3].SourceAssetPath, Is.EqualTo("Assets/CheckItemCatalogTests/valid.asset"));
+            Assert.That(catalog.Items[BuiltinCount].Definition.CheckId, Is.EqualTo("test.valid"));
+            Assert.That(catalog.Items[BuiltinCount].SourceAssetPath, Is.EqualTo("Assets/CheckItemCatalogTests/valid.asset"));
             Assert.That(catalog.Warnings.Count, Is.EqualTo(1));
             Assert.That(catalog.Warnings[0], Does.Contain("Assets/CheckItemCatalogTests/empty.asset"));
         }
@@ -46,13 +49,23 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
         {
             var catalog = CheckItemCatalog.Load(new[] { Folder });
 
-            Assert.That(catalog.Items, Has.Count.EqualTo(3));
-            Assert.That(catalog.Items[0].Definition.CheckId, Is.EqualTo("com.hidano.avatarsetuptool.update-when-offscreen"));
-            Assert.That(catalog.Items[1].Definition.CheckId, Is.EqualTo("com.hidano.avatarsetuptool.fbx-import-settings"));
-            Assert.That(catalog.Items[2].Definition.CheckId, Is.EqualTo("com.hidano.avatarsetuptool.texture-max-size"));
-            Assert.That(catalog.Items[0].SourceAssetPath, Is.Null);
-            Assert.That(catalog.Items[1].SourceAssetPath, Is.Null);
-            Assert.That(catalog.Items[2].SourceAssetPath, Is.Null);
+            Assert.That(catalog.Items, Has.Count.EqualTo(BuiltinCount));
+            var expectedIds = new[]
+            {
+                "com.hidano.avatarsetuptool.update-when-offscreen",
+                "com.hidano.avatarsetuptool.fbx-import-settings",
+                "com.hidano.avatarsetuptool.texture-max-size",
+                "com.hidano.avatarsetuptool.missing-reference",
+                "com.hidano.avatarsetuptool.texture-compression",
+                "com.hidano.avatarsetuptool.texture-alpha-transparency",
+                "com.hidano.avatarsetuptool.duplicate-node-name",
+                "com.hidano.avatarsetuptool.blendshape-nonzero",
+            };
+            for (var i = 0; i < expectedIds.Length; i++)
+            {
+                Assert.That(catalog.Items[i].Definition.CheckId, Is.EqualTo(expectedIds[i]));
+                Assert.That(catalog.Items[i].SourceAssetPath, Is.Null);
+            }
         }
 
         [Test]
@@ -65,8 +78,8 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
 
             var catalog = CheckItemCatalog.Load(new[] { Folder });
 
-            Assert.That(catalog.Items, Has.Count.EqualTo(4));
-            Assert.That(catalog.Items[3].SourceAssetPath, Is.EqualTo("Assets/CheckItemCatalogTests/a-duplicate.asset"));
+            Assert.That(catalog.Items, Has.Count.EqualTo(BuiltinCount + 1));
+            Assert.That(catalog.Items[BuiltinCount].SourceAssetPath, Is.EqualTo("Assets/CheckItemCatalogTests/a-duplicate.asset"));
             Assert.That(catalog.Warnings, Has.Some.Contains("Assets/CheckItemCatalogTests/z-duplicate.asset"));
         }
 
@@ -81,7 +94,7 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
 
             var catalog = CheckItemCatalog.Load(new[] { Folder });
 
-            Assert.That(catalog.Items, Has.Count.EqualTo(3));
+            Assert.That(catalog.Items, Has.Count.EqualTo(BuiltinCount));
             Assert.That(catalog.Items[1].Definition, Is.TypeOf<FbxImportSettingsCheck>());
             Assert.That(catalog.Items[1].SourceAssetPath, Is.Null);
             Assert.That(catalog.Warnings, Has.Some.Contains("Assets/CheckItemCatalogTests/builtin-duplicate.asset"));
@@ -97,9 +110,9 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
 
             var catalog = CheckItemCatalog.Load(new[] { Folder });
 
-            Assert.That(catalog.Items, Has.Count.EqualTo(4));
-            Assert.That(catalog.Items[3].AppliedSeverity, Is.EqualTo(CheckSeverity.Info));
-            Assert.That(catalog.Items[3].SeverityOverridden, Is.True);
+            Assert.That(catalog.Items, Has.Count.EqualTo(BuiltinCount + 1));
+            Assert.That(catalog.Items[BuiltinCount].AppliedSeverity, Is.EqualTo(CheckSeverity.Info));
+            Assert.That(catalog.Items[BuiltinCount].SeverityOverridden, Is.True);
         }
 
         [Test]
@@ -113,8 +126,8 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
 
             var catalog = CheckItemCatalog.Load(new[] { Folder });
 
-            Assert.That(catalog.Items[3].AppliedSeverity, Is.EqualTo(CheckSeverity.Info));
-            Assert.That(catalog.Items[3].SeverityOverridden, Is.True);
+            Assert.That(catalog.Items[BuiltinCount].AppliedSeverity, Is.EqualTo(CheckSeverity.Info));
+            Assert.That(catalog.Items[BuiltinCount].SeverityOverridden, Is.True);
             Assert.That(catalog.Warnings, Has.Some.Contains("z-override.asset"));
         }
 
@@ -140,14 +153,14 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
             AssetDatabase.Refresh();
 
             var overridden = CheckItemCatalog.Load(new[] { Folder });
-            Assert.That(overridden.Items[3].AppliedSeverity, Is.EqualTo(CheckSeverity.Info));
+            Assert.That(overridden.Items[BuiltinCount].AppliedSeverity, Is.EqualTo(CheckSeverity.Info));
 
             AssetDatabase.DeleteAsset("Assets/CheckItemCatalogTests/override.asset");
             AssetDatabase.Refresh();
 
             var restored = CheckItemCatalog.Load(new[] { Folder });
-            Assert.That(restored.Items[3].AppliedSeverity, Is.EqualTo(CheckSeverity.Recommended));
-            Assert.That(restored.Items[3].SeverityOverridden, Is.False);
+            Assert.That(restored.Items[BuiltinCount].AppliedSeverity, Is.EqualTo(CheckSeverity.Recommended));
+            Assert.That(restored.Items[BuiltinCount].SeverityOverridden, Is.False);
         }
 
         private static void CreateDefinition(string path, string id)

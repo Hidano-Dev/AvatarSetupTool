@@ -176,6 +176,12 @@ namespace Hidano.AvatarSetupTool.Editor
                     break;
             }
 
+            if (parts.Count == 0)
+            {
+                // デバッグ情報単体の書き出し (静止画・動画とも無効)
+                return "Capture settings: debug info only";
+            }
+
             var view = settings.viewMode == CaptureViewMode.FullOnly ? "full"
                 : settings.viewMode == CaptureViewMode.FaceOnly ? "BS"
                 : "full+BS";
@@ -293,6 +299,70 @@ namespace Hidano.AvatarSetupTool.Editor
             return lines;
         }
 
+        /// <summary>
+        /// FBX ヘッダメタデータの表示用サマリー。ウィンドウ上のデバッグ情報表示と
+        /// md / iTXt の情報行 (<see cref="CollectFbxLines"/>) で共用する。
+        /// 取れなかった項目は null のまま。
+        /// </summary>
+        internal sealed class FbxSummary
+        {
+            public string FbxPath;
+
+            /// <summary>エクスポート日時の表示文字列 (エクスポート元のローカル時刻)。</summary>
+            public string Exported;
+
+            /// <summary><see cref="Exported"/> を日時として解釈できた場合の値。</summary>
+            public DateTime? ExportedTime;
+
+            /// <summary>エクスポートに使ったアプリケーション (ベンダ・名前・バージョン)。</summary>
+            public string Application;
+
+            /// <summary>エクスポート元のファイル / プロジェクトのフルパス。</summary>
+            public string SourceFile;
+
+            public string Creator;
+
+            /// <summary>最終保存日時 (GMT)。Original と同じ場合は null。</summary>
+            public string LastSavedGmt;
+        }
+
+        /// <summary>
+        /// ターゲットが参照する元 FBX のヘッダメタデータを表示用サマリーとして読み取る。
+        /// 元 FBX を特定できなければ null を返す。
+        /// </summary>
+        internal static FbxSummary ReadFbxSummary(Animator animator)
+        {
+            var (fbxPath, _, _) = AvatarSourceAssetResolver.FindModelAssetPath(animator);
+            return fbxPath == null ? null : ReadFbxSummary(fbxPath);
+        }
+
+        /// <summary>指定した FBX アセットのヘッダメタデータを表示用サマリーとして読み取る。</summary>
+        internal static FbxSummary ReadFbxSummary(string fbxPath)
+        {
+            var meta = FbxHeaderReader.Read(Path.GetFullPath(fbxPath));
+            var exported = FormatTimeStamp(meta) ?? Get(meta, "CreationTime");
+            var lastSaved = Get(meta, "LastSaved|DateTime_GMT");
+            return new FbxSummary
+            {
+                FbxPath = fbxPath,
+                Exported = exported,
+                ExportedTime = ParseExportedTime(meta, exported),
+                Application = JoinNonEmpty(" ",
+                    Get(meta, "Original|ApplicationVendor"),
+                    Get(meta, "Original|ApplicationName"),
+                    Get(meta, "Original|ApplicationVersion")),
+                // エクスポート元のファイル / プロジェクトのフルパス。
+                // ここに含まれるユーザー名などが「誰がどの PC から」の手がかりになる
+                SourceFile = Get(meta, "Original|FileName")
+                    ?? Get(meta, "Original|ApplicationNativeFile")
+                    ?? Get(meta, "Original|ApplicationActiveProject"),
+                Creator = Get(meta, "Creator"),
+                LastSavedGmt = lastSaved != null && lastSaved != Get(meta, "Original|DateTime_GMT")
+                    ? lastSaved
+                    : null,
+            };
+        }
+
         /// <summary>ターゲットが参照する元 FBX をたどり、そのヘッダメタデータの情報行を返す。</summary>
         public static List<string> CollectFbxLines(Animator animator)
         {
@@ -307,46 +377,33 @@ namespace Hidano.AvatarSetupTool.Editor
                 }
 
                 lines.Add($"FBX: {fbxPath} (meshes {meshCount}/{totalMeshes})");
-                var fbxFullPath = Path.GetFullPath(fbxPath);
-                var hashLine = FileHashLine(fbxFullPath);
+                var hashLine = FileHashLine(Path.GetFullPath(fbxPath));
                 if (hashLine != null)
                 {
                     lines.Add(hashLine);
                 }
 
-                var meta = FbxHeaderReader.Read(fbxFullPath);
-
-                var exported = FormatTimeStamp(meta) ?? Get(meta, "CreationTime");
-                var app = JoinNonEmpty(" ",
-                    Get(meta, "Original|ApplicationVendor"),
-                    Get(meta, "Original|ApplicationName"),
-                    Get(meta, "Original|ApplicationVersion"));
-                if (exported != null || app != null)
+                var summary = ReadFbxSummary(fbxPath);
+                if (summary.Exported != null || summary.Application != null)
                 {
                     lines.Add("FBX exported: " + JoinNonEmpty(" ",
-                        exported, app == null ? null : $"({app})"));
+                        summary.Exported,
+                        summary.Application == null ? null : $"({summary.Application})"));
                 }
 
-                // エクスポート元のファイル / プロジェクトのフルパス。
-                // ここに含まれるユーザー名などが「誰がどの PC から」の手がかりになる
-                var sourceFile = Get(meta, "Original|FileName")
-                    ?? Get(meta, "Original|ApplicationNativeFile")
-                    ?? Get(meta, "Original|ApplicationActiveProject");
-                if (sourceFile != null)
+                if (summary.SourceFile != null)
                 {
-                    lines.Add("FBX source: " + Truncate(sourceFile));
+                    lines.Add("FBX source: " + Truncate(summary.SourceFile));
                 }
 
-                var creator = Get(meta, "Creator");
-                if (creator != null)
+                if (summary.Creator != null)
                 {
-                    lines.Add("FBX creator: " + Truncate(creator));
+                    lines.Add("FBX creator: " + Truncate(summary.Creator));
                 }
 
-                var lastSaved = Get(meta, "LastSaved|DateTime_GMT");
-                if (lastSaved != null && lastSaved != Get(meta, "Original|DateTime_GMT"))
+                if (summary.LastSavedGmt != null)
                 {
-                    lines.Add("FBX last saved: " + lastSaved + " (GMT)");
+                    lines.Add("FBX last saved: " + summary.LastSavedGmt + " (GMT)");
                 }
             }
             catch (Exception e)
@@ -355,6 +412,50 @@ namespace Hidano.AvatarSetupTool.Editor
             }
 
             return lines;
+        }
+
+        /// <summary>
+        /// エクスポート日時を DateTime として解釈する。バイナリ FBX は CreationTimeStamp の
+        /// 各要素から、ASCII FBX は CreationTime 文字列 ("yyyy-MM-dd HH:mm:ss:fff" など) から
+        /// 組み立てる。いずれもエクスポート元のローカル時刻として扱う。
+        /// </summary>
+        private static DateTime? ParseExportedTime(Dictionary<string, string> meta, string exported)
+        {
+            try
+            {
+                if (meta.TryGetValue("TimeStamp/Year", out var year)
+                    && meta.TryGetValue("TimeStamp/Month", out var month)
+                    && meta.TryGetValue("TimeStamp/Day", out var day))
+                {
+                    return new DateTime(
+                        int.Parse(year), int.Parse(month), int.Parse(day),
+                        meta.TryGetValue("TimeStamp/Hour", out var hour) ? int.Parse(hour) : 0,
+                        meta.TryGetValue("TimeStamp/Minute", out var minute) ? int.Parse(minute) : 0,
+                        meta.TryGetValue("TimeStamp/Second", out var second) ? int.Parse(second) : 0);
+                }
+            }
+            catch (Exception)
+            {
+                // 範囲外の値などは文字列からの解釈へフォールバック
+            }
+
+            if (exported == null)
+            {
+                return null;
+            }
+
+            if (DateTime.TryParseExact(
+                exported, "yyyy-MM-dd HH:mm:ss:fff", System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out var exact))
+            {
+                return exact;
+            }
+
+            return DateTime.TryParse(
+                exported, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out var parsed)
+                ? parsed
+                : (DateTime?)null;
         }
 
         /// <summary>撮影そのものの情報行 (いつ・誰が・どの PC で・どのバージョンで撮ったか)。</summary>

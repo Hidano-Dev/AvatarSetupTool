@@ -34,7 +34,12 @@ namespace Hidano.AvatarSetupTool.Editor
         {
             typeof(UpdateWhenOffscreenCheck),
             typeof(FbxImportSettingsCheck),
-            typeof(TextureMaxSizeCheck)
+            typeof(TextureMaxSizeCheck),
+            typeof(MissingReferenceCheck),
+            typeof(TextureCompressionCheck),
+            typeof(TextureAlphaTransparencyCheck),
+            typeof(DuplicateNodeNameCheck),
+            typeof(BlendShapeNonZeroCheck)
         };
         private static readonly List<AvatarCheckDefinition> PreviousBuiltins = new List<AvatarCheckDefinition>();
 

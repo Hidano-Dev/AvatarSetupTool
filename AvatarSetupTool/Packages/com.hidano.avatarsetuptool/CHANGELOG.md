@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- チェック対象モデルを設定すると、ウィンドウ上部に元 FBX のデバッグ情報 (FBX パス・Exported・Source・Creator) を表示するようにした。Exported が 30 分以上前なら黄色、24 時間以上前なら赤太字で強調する
+- チェック項目のデフォルトに 5 項目を追加: Missing コンポーネント / 参照 (警告)、Texture Compression が None になっていないか (警告・Fix 対応)、アルファチャンネルを持つテクスチャの Alpha Is Transparency / Cutout 設定 (警告・Fix 対応)、子階層の同名ノード (情報)、BlendShape の非ゼロ値 (情報)
+- 各チェック結果に「無視」チェックボックスを追加。無視した項目はグレーアウトし、Fix All の対象から除外される。無視状態は保存されず、ウィンドウの開き直しや再読み込みで解除される
+- デバッグ情報 (debug_info.md) の書き出しを静止画・動画と同列の出力グループにし、静止画・動画を無効にしてデバッグ情報だけを単体で書き出せるようにした
+
 ## [0.10.0] - 2026-08-14
 
 ### Added

@@ -9,6 +9,9 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
     public sealed class CheckFlowIntegrationTests
     {
         private const string Folder = "Assets/CheckFlowIntegrationTests";
+
+        /// <summary>ビルトインチェックの件数。アセット由来の項目はこの直後から並ぶ。</summary>
+        private const int BuiltinCount = 8;
         private GameObject root;
         private string outputPath;
 
@@ -43,10 +46,10 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
             AssetDatabase.Refresh();
 
             var catalog = CheckItemCatalog.Load(new[] { Folder });
-            Assert.That(catalog.Items, Has.Count.EqualTo(4));
-            Assert.That(catalog.Items[3].Definition.CheckId, Is.EqualTo("integration.valid"));
-            Assert.That(catalog.Items[3].AppliedSeverity, Is.EqualTo(CheckSeverity.Required));
-            Assert.That(catalog.Items[3].SeverityOverridden, Is.True);
+            Assert.That(catalog.Items, Has.Count.EqualTo(BuiltinCount + 1));
+            Assert.That(catalog.Items[BuiltinCount].Definition.CheckId, Is.EqualTo("integration.valid"));
+            Assert.That(catalog.Items[BuiltinCount].AppliedSeverity, Is.EqualTo(CheckSeverity.Required));
+            Assert.That(catalog.Items[BuiltinCount].SeverityOverridden, Is.True);
             Assert.That(catalog.Warnings, Has.Some.Contains("broken.asset"));
 
             root = new GameObject("IntegrationTarget");
@@ -55,7 +58,7 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
             rendererObject.AddComponent<SkinnedMeshRenderer>();
 
             var report = CheckRunner.Run(catalog.Items, new CheckContext(root, "Assets/integration.prefab"));
-            Assert.That(report.TotalCount, Is.EqualTo(4));
+            Assert.That(report.TotalCount, Is.EqualTo(BuiltinCount + 1));
             Assert.That(report.Results, Has.Some.Matches<CheckItemResult>(result => result.Id == "integration.valid" && result.Status == CheckStatus.Passed));
             Assert.That(report.FailedCount, Is.GreaterThan(0));
 
@@ -64,7 +67,7 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
             Assert.That(parsed.schemaVersion, Is.EqualTo(1));
             Assert.That(parsed.targetName, Is.EqualTo("IntegrationTarget"));
             Assert.That(parsed.targetAssetPath, Is.EqualTo("Assets/integration.prefab"));
-            Assert.That(parsed.totalCount, Is.EqualTo(4));
+            Assert.That(parsed.totalCount, Is.EqualTo(BuiltinCount + 1));
             Assert.That(parsed.results, Has.Some.Matches<CheckReportItemJson>(result =>
                 result.id == "integration.valid" &&
                 result.severity == "required" &&

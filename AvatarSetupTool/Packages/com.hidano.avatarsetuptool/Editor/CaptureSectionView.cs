@@ -64,11 +64,7 @@ namespace Hidano.AvatarSetupTool.Editor
             DrawStillOutput();
             DrawVideoOutput();
             DrawH264LimitWarning();
-
-            EditorGUILayout.Space();
-            settings.includeDebugInfo = EditorGUILayout.Toggle(
-                new GUIContent("デバッグ情報を記録", "出所情報を debug_info.md と PNG メタデータへ記録します"),
-                settings.includeDebugInfo);
+            DrawDebugInfoOutput();
 
             DrawFileName();
             DrawOutputRoot();
@@ -410,6 +406,19 @@ namespace Hidano.AvatarSetupTool.Editor
             }
         }
 
+        /// <summary>
+        /// デバッグ情報の出力設定。静止画・動画と同列のグループで、
+        /// これだけを有効にしてデバッグ情報 (debug_info.md) を単体で書き出すこともできる。
+        /// </summary>
+        private void DrawDebugInfoOutput()
+        {
+            EditorGUILayout.Space();
+            settings.includeDebugInfo = EditorGUILayout.ToggleLeft(
+                new GUIContent("デバッグ情報 (md) を書き出す",
+                    "出所情報 (元 FBX のエクスポート情報や Prefab の git コミットなど) を debug_info.md へ書き出し、PNG のメタデータ (iTXt) にも埋め込みます"),
+                settings.includeDebugInfo, EditorStyles.boldLabel);
+        }
+
         private void DrawRotationSpeed()
         {
             settings.rotationSpeed = (RotationSpeedPreset)EditorGUILayout.Popup("回転速度", (int)settings.rotationSpeed, RotationLabels);
@@ -442,6 +451,13 @@ namespace Hidano.AvatarSetupTool.Editor
                     }
                     menu.ShowAsContext();
                 }
+            }
+
+            // デバッグ情報のみの設定ではファイル名パターンは使われない (md の名前は固定)
+            if (!settings.exportStillImages && !settings.CaptureVideo)
+            {
+                EditorGUILayout.LabelField(" ", "例: debug_info.md", EditorStyles.miniLabel);
+                return;
             }
 
             // 静止画を出さない設定では動画のファイル名を例示する
@@ -488,6 +504,10 @@ namespace Hidano.AvatarSetupTool.Editor
 
         private void DrawMemoryEstimate()
         {
+            // デバッグ情報のみの書き出しは描画を伴わないため見積もりを表示しない
+            if (!settings.exportStillImages && !settings.CaptureVideo)
+                return;
+
             EditorGUILayout.Space();
             var required = ModelCaptureService.EstimateRequiredBytes(settings);
             var budget = ModelCaptureService.MemoryBudgetBytes;
@@ -509,12 +529,17 @@ namespace Hidano.AvatarSetupTool.Editor
 
         private string ValidationError(GameObject target)
         {
-            if (!settings.exportStillImages && !settings.CaptureVideo)
+            if (!settings.exportStillImages && !settings.CaptureVideo && !settings.includeDebugInfo)
             {
-                return "静止画と動画のどちらかを有効にしてください。";
+                return "静止画・動画・デバッグ情報のいずれかを有効にしてください。";
             }
 
-            if (target != null && settings.ViewCount == 0) return "撮影範囲を 1 つ以上選択してください。";
+            // デバッグ情報のみの書き出しでは撮影範囲の選択は不要
+            if (target != null && (settings.exportStillImages || settings.CaptureVideo)
+                && settings.ViewCount == 0)
+            {
+                return "撮影範囲を 1 つ以上選択してください。";
+            }
             if (target == null) return "撮影対象を指定してください。";
             if (string.IsNullOrEmpty(settings.outputRoot)) return "出力先フォルダを指定してください。";
             if (!Directory.Exists(settings.outputRoot)) return $"出力先フォルダが存在しません: {settings.outputRoot}";

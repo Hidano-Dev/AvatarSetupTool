@@ -151,9 +151,9 @@ namespace Hidano.AvatarSetupTool.Editor
                 return CaptureResult.Fail("出力先フォルダが指定されていません。");
             }
 
-            if (!settings.exportStillImages && !settings.CaptureVideo)
+            if (!settings.exportStillImages && !settings.CaptureVideo && !settings.includeDebugInfo)
             {
-                return CaptureResult.Fail("静止画と動画のどちらも無効になっています。");
+                return CaptureResult.Fail("静止画・動画・デバッグ情報のいずれも無効になっています。");
             }
 
             var stillHeight = settings.NormalizedImageSize;
@@ -405,7 +405,7 @@ namespace Hidano.AvatarSetupTool.Editor
         /// <summary>保存内容のログ用サマリー (例: "PNG 8 枚と MP4 1 本")。</summary>
         private static string OutputSummary(CaptureSettings settings, int targetCount, int selectedDirectionCount)
         {
-            var parts = new List<string>(2);
+            var parts = new List<string>(3);
             if (settings.exportStillImages)
             {
                 parts.Add($"PNG {targetCount * selectedDirectionCount} 枚");
@@ -423,6 +423,11 @@ namespace Hidano.AvatarSetupTool.Editor
                 case CaptureVideoFormat.ProRes422:
                     parts.Add($"ProRes MOV {videoCount} 本");
                     break;
+            }
+
+            if (settings.includeDebugInfo)
+            {
+                parts.Add("デバッグ情報 (debug_info.md)");
             }
 
             return string.Join("と", parts);

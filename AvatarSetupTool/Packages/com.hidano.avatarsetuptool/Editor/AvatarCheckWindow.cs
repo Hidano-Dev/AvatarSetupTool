@@ -28,7 +28,14 @@ namespace Hidano.AvatarSetupTool.Editor
         private Vector2 resultScroll;
         private readonly WindowState windowState = new WindowState();
         private CaptureSectionView captureSection;
+        private readonly DebugInfoSectionView debugInfoSection = new DebugInfoSectionView();
         private readonly HashSet<string> expandedFindings = new HashSet<string>(StringComparer.Ordinal);
+
+        /// <summary>
+        /// 「無視」がチェックされた項目 ID。意図的に永続化せず、ウィンドウの開き直しや
+        /// ドメインリロード、再読み込みボタンで解除される。
+        /// </summary>
+        private readonly HashSet<string> ignoredCheckIds = new HashSet<string>(StringComparer.Ordinal);
 
         [MenuItem("Tools/Hidano/AvatarSetupTool/Avatar Check")]
         private static void Open()
@@ -85,7 +92,10 @@ namespace Hidano.AvatarSetupTool.Editor
                 validationMessage = null;
                 fixMessage = null;
                 expandedFindings.Clear();
+                debugInfoSection.Invalidate();
             }
+
+            debugInfoSection.OnGUI(target);
 
             EditorGUI.BeginChangeCheck();
             var selectedTab = GUILayout.Toolbar(
@@ -190,6 +200,8 @@ namespace Hidano.AvatarSetupTool.Editor
                 if (GUILayout.Button("再読み込み", GUILayout.Height(28f), GUILayout.Width(100f)))
                 {
                     LoadCatalog();
+                    ignoredCheckIds.Clear();
+                    debugInfoSection.Invalidate();
                     GUIUtility.ExitGUI();
                 }
             }
@@ -394,7 +406,7 @@ namespace Hidano.AvatarSetupTool.Editor
 
             foreach (var result in report.Results)
             {
-                if (result.Status != CheckStatus.Failed)
+                if (result.Status != CheckStatus.Failed || IsIgnored(result.Id))
                     continue;
 
                 var item = FindCatalogItem(result.Id);
@@ -475,7 +487,10 @@ namespace Hidano.AvatarSetupTool.Editor
             resultScroll = EditorGUILayout.BeginScrollView(resultScroll);
             foreach (var result in report.Results)
             {
-                var color = CheckStatusUi.GetStatusColor(result.Status, result.AppliedSeverity);
+                var ignored = IsIgnored(result.Id);
+                var color = ignored
+                    ? CheckSeverityUi.GetColor(CheckSeverity.Info)
+                    : CheckStatusUi.GetStatusColor(result.Status, result.AppliedSeverity);
                 var previous = GUI.color;
                 GUI.color = color;
                 EditorGUILayout.LabelField("●", GUILayout.Width(18f));
@@ -485,44 +500,83 @@ namespace Hidano.AvatarSetupTool.Editor
                 {
                     using (new EditorGUILayout.HorizontalScope())
                     {
-                        var status = CheckStatusUi.GetStatusLabel(result.Status, result.AppliedSeverity);
-                        EditorGUILayout.LabelField(result.DisplayName, EditorStyles.boldLabel);
-                        GUILayout.FlexibleSpace();
-                        EditorGUILayout.LabelField(status, GUILayout.Width(55f));
-
-                        var item = result.Status == CheckStatus.Failed ? FindCatalogItem(result.Id) : null;
-                        if (item != null && item.Definition.SupportsFix &&
-                            GUILayout.Button("Fix", GUILayout.Width(48f)))
+                        using (new EditorGUI.DisabledScope(ignored))
                         {
-                            RunFixes(new[] { item });
-                            GUIUtility.ExitGUI();
+                            EditorGUILayout.LabelField(result.DisplayName, EditorStyles.boldLabel);
+                        }
+
+                        GUILayout.FlexibleSpace();
+                        DrawIgnoreToggle(result.Id, ignored);
+                        using (new EditorGUI.DisabledScope(ignored))
+                        {
+                            var status = CheckStatusUi.GetStatusLabel(result.Status, result.AppliedSeverity);
+                            EditorGUILayout.LabelField(status, GUILayout.Width(55f));
+
+                            var item = !ignored && result.Status == CheckStatus.Failed
+                                ? FindCatalogItem(result.Id)
+                                : null;
+                            if (item != null && item.Definition.SupportsFix &&
+                                GUILayout.Button("Fix", GUILayout.Width(48f)))
+                            {
+                                RunFixes(new[] { item });
+                                GUIUtility.ExitGUI();
+                            }
                         }
                     }
 
-                    EditorGUILayout.LabelField(SeverityLabel(result.AppliedSeverity), EditorStyles.miniLabel);
-                    if (result.Status == CheckStatus.Error)
-                        EditorGUILayout.HelpBox(result.ErrorMessage ?? "チェック項目でエラーが発生しました。", MessageType.Error);
-
-                    if (result.Findings.Count > 0)
+                    using (new EditorGUI.DisabledScope(ignored))
                     {
-                        var key = result.Id ?? string.Empty;
-                        var expanded = expandedFindings.Contains(key);
-                        var next = EditorGUILayout.Foldout(expanded, $"指摘 ({result.Findings.Count})", true);
-                        if (next != expanded)
-                        {
-                            if (next) expandedFindings.Add(key);
-                            else expandedFindings.Remove(key);
-                        }
+                        EditorGUILayout.LabelField(SeverityLabel(result.AppliedSeverity), EditorStyles.miniLabel);
+                        if (result.Status == CheckStatus.Error)
+                            EditorGUILayout.HelpBox(result.ErrorMessage ?? "チェック項目でエラーが発生しました。", MessageType.Error);
 
-                        if (next)
+                        if (result.Findings.Count > 0)
                         {
-                            foreach (var finding in result.Findings)
-                                EditorGUILayout.LabelField(finding.TargetPath, finding.Message, EditorStyles.wordWrappedMiniLabel);
+                            var key = result.Id ?? string.Empty;
+                            var expanded = expandedFindings.Contains(key);
+                            var next = EditorGUILayout.Foldout(expanded, $"指摘 ({result.Findings.Count})", true);
+                            if (next != expanded)
+                            {
+                                if (next) expandedFindings.Add(key);
+                                else expandedFindings.Remove(key);
+                            }
+
+                            if (next)
+                            {
+                                foreach (var finding in result.Findings)
+                                    EditorGUILayout.LabelField(finding.TargetPath, finding.Message, EditorStyles.wordWrappedMiniLabel);
+                            }
                         }
                     }
                 }
             }
             EditorGUILayout.EndScrollView();
+        }
+
+        private bool IsIgnored(string id)
+        {
+            return !string.IsNullOrEmpty(id) && ignoredCheckIds.Contains(id);
+        }
+
+        /// <summary>
+        /// 「無視」トグル。チェックすると項目をグレーアウトし、Fix All の対象から外す。
+        /// 無視状態は保存されず、ウィンドウの開き直しや再読み込みで解除される。
+        /// </summary>
+        private void DrawIgnoreToggle(string id, bool ignored)
+        {
+            using (new EditorGUI.DisabledScope(string.IsNullOrEmpty(id)))
+            {
+                var next = EditorGUILayout.ToggleLeft(
+                    new GUIContent("無視", "チェックすると Fix All の対象から除外します (保存されません)"),
+                    ignored, GUILayout.Width(48f));
+                if (next == ignored || string.IsNullOrEmpty(id))
+                    return;
+
+                if (next)
+                    ignoredCheckIds.Add(id);
+                else
+                    ignoredCheckIds.Remove(id);
+            }
         }
 
         private static string SeverityLabel(CheckSeverity severity)
