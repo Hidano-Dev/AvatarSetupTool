@@ -80,16 +80,13 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
             AssertEquivalent(single, tiled, width, height);
         }
 
-        /// <summary>
-        /// レンダ解像度から ViewSpec を作る。ViewSpec はアニメ解像度 × SuperSampleFactor が
-        /// レンダ解像度になる契約のため、逆算して渡す (レンダ解像度は偶数であること)。
-        /// </summary>
-        private static ModelCaptureService.ViewSpec MakeView(int renderWidth, int renderHeight)
+        /// <summary>静止画の出力解像度から ViewSpec を作る (動画解像度はこのテストでは使わない)。</summary>
+        private static ModelCaptureService.ViewSpec MakeView(int stillWidth, int stillHeight)
         {
             return new ModelCaptureService.ViewSpec(
-                Vector3.zero, 1f, 2f,
-                renderWidth / ModelCaptureService.SuperSampleFactor,
-                renderHeight / ModelCaptureService.SuperSampleFactor);
+                Vector3.zero, 1f, 2f, stillWidth, stillHeight,
+                stillWidth / ModelCaptureService.SuperSampleFactor,
+                stillHeight / ModelCaptureService.SuperSampleFactor);
         }
 
         /// <summary>

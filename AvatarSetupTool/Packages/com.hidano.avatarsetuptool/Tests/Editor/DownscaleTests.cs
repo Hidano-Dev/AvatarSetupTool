@@ -217,21 +217,7 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
         // ---- 4.2: RGB24 合成バッファ向け縮小合成ヘルパ ----
         // 合成バッファはボトムアップ行順 (EncodeArrayToPNG の行順が PngEncodeTests で
         // ボトムアップと確定したことに追随)。タイル読み戻し (ボトムアップ) からの合成は
-        // 行反転なし、GIF 用 top-down への反転は DownscaleRgb24ToColor32 の 1 箇所のみ。
-
-        /// <summary>Color32 ピクセル列をアルファを落とした RGB24 バッファへ変換する (行順は不変)。</summary>
-        private static byte[] ToRgb24(Color32[] pixels)
-        {
-            var buffer = new byte[pixels.Length * 3];
-            for (var i = 0; i < pixels.Length; i++)
-            {
-                buffer[i * 3] = pixels[i].r;
-                buffer[i * 3 + 1] = pixels[i].g;
-                buffer[i * 3 + 2] = pixels[i].b;
-            }
-
-            return buffer;
-        }
+        // 行反転なしで、GIF 用 top-down への反転は Downscale(topDown: true) が行う。
 
         private static void AssertRgb24EqualsColor32(Color32[] expected, byte[] actual)
         {
@@ -312,48 +298,6 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
             }
 
             Assert.That(tiled, Is.EqualTo(single), "タイル分割合成が全域一括縮小と一致しない");
-        }
-
-        [TestCase(2, 8, 12, 97531u)]
-        [TestCase(1, 6, 4, 86420u)]
-        public void DownscaleRgb24ToColor32_MatchesCurrentGifDownscale(
-            int factor, int destWidth, int destHeight, uint seed)
-        {
-            // GIF フレームの現行同値性: 同一画像に対し現行 Downscale(topDown: true) と
-            // 全画素一致する (行反転位置の移動で画素値が変わらないことの検証)
-            var sourceWidth = destWidth * factor;
-            var sourceHeight = destHeight * factor;
-            var sourcePixels = MakePixels(sourceWidth * sourceHeight, seed);
-
-            var expected = ModelCaptureService.Downscale(
-                sourcePixels, sourceWidth, destWidth, destHeight, topDown: true);
-
-            var actual = ModelCaptureService.DownscaleRgb24ToColor32(
-                ToRgb24(sourcePixels), sourceWidth, sourceHeight, destWidth, destHeight);
-
-            AssertPixelsEqual(expected, actual);
-        }
-
-        [Test]
-        public void DownscaleRgb24ToColor32_FlipsRowsToTopDown()
-        {
-            // 下半分 (ボトムアップ先頭側) を 40、上半分を 200 にした 4x4 RGB24 を 2x2 へ縮小
-            var source = new byte[4 * 4 * 3];
-            for (var i = 0; i < 16; i++)
-            {
-                var value = i < 8 ? (byte)40 : (byte)200;
-                source[i * 3] = value;
-                source[i * 3 + 1] = value;
-                source[i * 3 + 2] = value;
-            }
-
-            var result = ModelCaptureService.DownscaleRgb24ToColor32(source, 4, 4, 2, 2);
-
-            Assert.That(result[0].r, Is.EqualTo(200)); // 先頭行 = 上端 (GIF 用の行順)
-            Assert.That(result[1].r, Is.EqualTo(200));
-            Assert.That(result[2].r, Is.EqualTo(40));
-            Assert.That(result[3].r, Is.EqualTo(40));
-            Assert.That(result[0].a, Is.EqualTo(255));
         }
 
         [Test]

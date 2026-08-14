@@ -157,27 +157,29 @@ namespace Hidano.AvatarSetupTool.Editor
         {
             var size = settings.NormalizedImageSize;
             var ssaa = size <= 2048 ? 4 : 2;
-            string format;
-            switch (settings.format)
+            var parts = new List<string>(2);
+            if (settings.exportStillImages)
             {
-                case CaptureOutputFormat.Mp4:
-                    format = $"PNG + MP4 ({settings.SecondsPerRotation:0.#}s/rot)";
+                parts.Add($"PNG {size}px (SSAA x{ssaa})");
+            }
+
+            switch (settings.VideoFormat)
+            {
+                case CaptureVideoFormat.Mp4:
+                    parts.Add($"MP4 {settings.NormalizedVideoSize}px ({settings.SecondsPerRotation:0.#}s/rot)");
                     break;
-                case CaptureOutputFormat.Gif:
-                    format = "PNG + GIF";
+                case CaptureVideoFormat.Gif:
+                    parts.Add($"GIF {settings.NormalizedVideoSize}px");
                     break;
-                case CaptureOutputFormat.ProRes422:
-                    format = $"PNG + ProRes 422 ({settings.SecondsPerRotation:0.#}s/rot)";
-                    break;
-                default:
-                    format = "PNG";
+                case CaptureVideoFormat.ProRes422:
+                    parts.Add($"ProRes 422 {settings.NormalizedVideoSize}px ({settings.SecondsPerRotation:0.#}s/rot)");
                     break;
             }
 
             var view = settings.viewMode == CaptureViewMode.FullOnly ? "full"
                 : settings.viewMode == CaptureViewMode.FaceOnly ? "BS"
                 : "full+BS";
-            return $"Capture settings: {size}px, SSAA x{ssaa}, {format}, view {view}";
+            return $"Capture settings: {string.Join(" + ", parts)}, view {view}";
         }
 
         /// <summary>

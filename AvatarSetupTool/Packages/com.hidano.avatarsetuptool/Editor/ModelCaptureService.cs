@@ -40,6 +40,7 @@ namespace Hidano.AvatarSetupTool.Editor
     /// <summary>
     /// モデルを 8 方向 × 撮影範囲 (全身 / 顔アップ / 両方) の PNG としてキャプチャし、
     /// 設定に応じてターンテーブル動画 (MP4 / GIF / ProRes 422) も生成するロジック層。
+    /// 出力形式によっては動画だけを生成し、静止画と動画の解像度は独立に指定できる。
     /// UI (EditorWindow・ダイアログ・プログレスバー) には依存せず、
     /// <see cref="Capture"/> を直接呼べば CLI (-executeMethod 等) からも実行できる。
     ///
@@ -65,7 +66,7 @@ namespace Hidano.AvatarSetupTool.Editor
         private const float MaxFullBodyAspect = 8f; // 幅の暴走防止
         private const float FacePaddingRatio = 0.1f;
         private const float FaceFallbackHeightRatio = 0.15f;
-        internal const int SuperSampleFactor = 2; // PNG 解像度に対する動画の縮小率 (ボックス平均 = SSAA)
+        internal const int SuperSampleFactor = 2; // 動画フレームの描画倍率 (ボックス平均で縮小 = SSAA)
 
         private static readonly Color32 BackgroundColor = new Color32(184, 184, 184, 255);
         private static readonly Color32 SubLineColor = new Color32(144, 144, 144, 255);
@@ -98,25 +99,39 @@ namespace Hidano.AvatarSetupTool.Editor
 
         /// <summary>
         /// ターゲット 1 体分の固定構図。8 方向の静止画とターンテーブル動画のすべてで共用する。
+        /// 静止画と動画は出力解像度を独立に指定できるが、画角 (OrthoSize・Center) は共通のため
+        /// 同じ構図のまま解像度だけが変わる。
         /// </summary>
         internal readonly struct ViewSpec
         {
-            public ViewSpec(Vector3 center, float orthoSize, float depthExtent, int animWidth, int animHeight)
+            public ViewSpec(
+                Vector3 center, float orthoSize, float depthExtent,
+                int stillWidth, int stillHeight, int videoWidth, int videoHeight)
             {
                 Center = center;
                 OrthoSize = orthoSize;
                 DepthExtent = depthExtent;
-                AnimWidth = animWidth;
-                AnimHeight = animHeight;
+                StillWidth = stillWidth;
+                StillHeight = stillHeight;
+                VideoWidth = videoWidth;
+                VideoHeight = videoHeight;
             }
 
             public Vector3 Center { get; }
             public float OrthoSize { get; }
             public float DepthExtent { get; }
-            public int AnimWidth { get; }
-            public int AnimHeight { get; }
-            public int RenderWidth => AnimWidth * SuperSampleFactor;
-            public int RenderHeight => AnimHeight * SuperSampleFactor;
+
+            /// <summary>静止画 (PNG) の出力解像度。</summary>
+            public int StillWidth { get; }
+            public int StillHeight { get; }
+
+            /// <summary>動画 (MP4 / GIF / ProRes) の出力解像度。</summary>
+            public int VideoWidth { get; }
+            public int VideoHeight { get; }
+
+            /// <summary>動画フレームの描画解像度 (SSAA 用に出力の <see cref="SuperSampleFactor"/> 倍)。</summary>
+            public int VideoRenderWidth => VideoWidth * SuperSampleFactor;
+            public int VideoRenderHeight => VideoHeight * SuperSampleFactor;
         }
 
         /// <summary>
@@ -136,7 +151,13 @@ namespace Hidano.AvatarSetupTool.Editor
                 return CaptureResult.Fail("出力先フォルダが指定されていません。");
             }
 
-            var animHeight = settings.NormalizedImageSize / SuperSampleFactor;
+            if (!settings.exportStillImages && !settings.CaptureVideo)
+            {
+                return CaptureResult.Fail("静止画と動画のどちらも無効になっています。");
+            }
+
+            var stillHeight = settings.NormalizedImageSize;
+            var videoHeight = settings.NormalizedVideoSize;
             var preview = new PreviewRenderUtility();
             try
             {
@@ -163,7 +184,7 @@ namespace Hidano.AvatarSetupTool.Editor
                 var views = new (ViewSpec Full, ViewSpec Face)[targets.Length];
                 for (var i = 0; i < targets.Length; i++)
                 {
-                    views[i] = ComputeViews(targets[i], targets[i].gameObject, animHeight);
+                    views[i] = ComputeViews(targets[i], targets[i].gameObject, stillHeight, videoHeight);
                 }
 
                 var memoryError = ValidateMemory(views, settings);
@@ -200,13 +221,18 @@ namespace Hidano.AvatarSetupTool.Editor
                 var videoPattern = EffectivePattern(
                     settings.fileNamePattern, targets.Length > 1, forStill: false, bothViews: bothViews);
 
-                var isVideo = settings.format == CaptureOutputFormat.Mp4
-                    || settings.format == CaptureOutputFormat.ProRes422;
+                var videoFormat = settings.VideoFormat;
+                var captureStills = settings.exportStillImages;
+                var makeGif = videoFormat == CaptureVideoFormat.Gif;
+                var isTurntable = videoFormat == CaptureVideoFormat.Mp4
+                    || videoFormat == CaptureVideoFormat.ProRes422;
                 var usedNames = new HashSet<string>();
                 var videoFrameCount = Mathf.RoundToInt(VideoFrameRate * settings.SecondsPerRotation);
                 var selectedDirectionCount = settings.SelectedDirectionCount(false)
                     + settings.SelectedDirectionCount(true);
-                var stepsPerTarget = selectedDirectionCount + (isVideo ? videoFrameCount * settings.ViewCount : 0);
+                // 方向ごとに PNG と GIF フレームをそれぞれ 1 ステップとして数える
+                var stepsPerTarget = selectedDirectionCount * ((captureStills ? 1 : 0) + (makeGif ? 1 : 0))
+                    + (isTurntable ? videoFrameCount * settings.ViewCount : 0);
                 var total = targets.Length * stepsPerTarget;
                 var step = 0;
                 for (var t = 0; t < targets.Length; t++)
@@ -230,11 +256,17 @@ namespace Hidano.AvatarSetupTool.Editor
 
                     var debugText = debugTexts?[t];
 
-                    using (var backdrop = new GridBackdrop(preview, fullView, faceView))
+                    using (var backdrop = new GridBackdrop(
+                        preview, fullView, faceView, forStills: captureStills, forVideo: settings.CaptureVideo))
                     {
                         var fullGifFrames = new List<Color32[]>(settings.SelectedDirectionCount(false));
                         var faceGifFrames = new List<Color32[]>(settings.SelectedDirectionCount(true));
-                        for (var directionIndex = 0; directionIndex < Directions.Length; directionIndex++)
+
+                        // 方向ごとの描画が要るのは静止画と GIF だけ。
+                        // ターンテーブル動画 (MP4 / ProRes) は下の連続回転で撮るためこのループを回さない
+                        for (var directionIndex = 0;
+                            (captureStills || makeGif) && directionIndex < Directions.Length;
+                            directionIndex++)
                         {
                             var (dirName, yaw) = Directions[directionIndex];
                             var fullSelected = settings.IsDirectionSelected(false, directionIndex);
@@ -257,40 +289,50 @@ namespace Hidano.AvatarSetupTool.Editor
                             // 問い合わせるため、進捗表示のコールバック契約は変えずに応答性だけ高める
                             bool CheckCancel() => CancelRequested(progress, progressText, progressRatio);
 
-                            var makeGifFrame = settings.format == CaptureOutputFormat.Gif;
-
                             if (fullSelected)
                             {
-                                backdrop.Show(showFull: true);
-                                var fullName = ResolveName(stillPattern, dirName, "full",
-                                    fullView.RenderWidth, fullView.RenderHeight);
-                                var fullFrame = CaptureShot(preview, fullView,
-                                    Path.Combine(outputDir, fullName + ".png"), makeGifFrame,
-                                    CheckCancel, $"{captureName} full {dirName}", debugText);
-                                step++;
-                                if (makeGifFrame)
+                                if (captureStills)
                                 {
-                                    fullGifFrames.Add(fullFrame);
+                                    backdrop.Show(showFull: true, forVideo: false);
+                                    var fullName = ResolveName(stillPattern, dirName, "full",
+                                        fullView.StillWidth, fullView.StillHeight);
+                                    CaptureShot(preview, fullView,
+                                        Path.Combine(outputDir, fullName + ".png"),
+                                        CheckCancel, $"{captureName} full {dirName}", debugText);
+                                    step++;
+                                }
+
+                                if (makeGif)
+                                {
+                                    backdrop.Show(showFull: true, forVideo: true);
+                                    fullGifFrames.Add(RenderVideoFrame(preview, fullView, topDown: true));
+                                    step++;
                                 }
                             }
 
                             if (faceSelected)
                             {
-                                backdrop.Show(showFull: false);
-                                var faceName = ResolveName(stillPattern, dirName, "BS",
-                                    faceView.RenderWidth, faceView.RenderHeight);
-                                var faceFrame = CaptureShot(preview, faceView,
-                                    Path.Combine(outputDir, faceName + ".png"), makeGifFrame,
-                                    CheckCancel, $"{captureName} BS {dirName}", debugText);
-                                step++;
-                                if (makeGifFrame)
+                                if (captureStills)
                                 {
-                                    faceGifFrames.Add(faceFrame);
+                                    backdrop.Show(showFull: false, forVideo: false);
+                                    var faceName = ResolveName(stillPattern, dirName, "BS",
+                                        faceView.StillWidth, faceView.StillHeight);
+                                    CaptureShot(preview, faceView,
+                                        Path.Combine(outputDir, faceName + ".png"),
+                                        CheckCancel, $"{captureName} BS {dirName}", debugText);
+                                    step++;
+                                }
+
+                                if (makeGif)
+                                {
+                                    backdrop.Show(showFull: false, forVideo: true);
+                                    faceGifFrames.Add(RenderVideoFrame(preview, faceView, topDown: true));
+                                    step++;
                                 }
                             }
                         }
 
-                        if (settings.format == CaptureOutputFormat.Gif)
+                        if (makeGif)
                         {
                             if (CancelRequested(progress, $"{captureName}: GIF を書き出し中", step / (float)total))
                             {
@@ -301,8 +343,8 @@ namespace Hidano.AvatarSetupTool.Editor
                             {
                                 GifWriter.Write(
                                     Path.Combine(outputDir, ResolveName(videoPattern, null, "full",
-                                        fullView.AnimWidth, fullView.AnimHeight) + ".gif"),
-                                    fullGifFrames, fullView.AnimWidth, fullView.AnimHeight,
+                                        fullView.VideoWidth, fullView.VideoHeight) + ".gif"),
+                                    fullGifFrames, fullView.VideoWidth, fullView.VideoHeight,
                                     GifFrameDelayCentiseconds);
                             }
 
@@ -310,24 +352,24 @@ namespace Hidano.AvatarSetupTool.Editor
                             {
                                 GifWriter.Write(
                                     Path.Combine(outputDir, ResolveName(videoPattern, null, "BS",
-                                        faceView.AnimWidth, faceView.AnimHeight) + ".gif"),
-                                    faceGifFrames, faceView.AnimWidth, faceView.AnimHeight,
+                                        faceView.VideoWidth, faceView.VideoHeight) + ".gif"),
+                                    faceGifFrames, faceView.VideoWidth, faceView.VideoHeight,
                                     GifFrameDelayCentiseconds);
                             }
                         }
-                        else if (isVideo)
+                        else if (isTurntable)
                         {
-                            var extension = settings.format == CaptureOutputFormat.Mp4 ? ".mp4" : ".mov";
+                            var extension = videoFormat == CaptureVideoFormat.Mp4 ? ".mp4" : ".mov";
                             var fullPath = settings.CaptureFull
                                 ? Path.Combine(outputDir, ResolveName(videoPattern, null, "full",
-                                    fullView.AnimWidth, fullView.AnimHeight) + extension)
+                                    fullView.VideoWidth, fullView.VideoHeight) + extension)
                                 : null;
                             var facePath = settings.CaptureFace
                                 ? Path.Combine(outputDir, ResolveName(videoPattern, null, "BS",
-                                    faceView.AnimWidth, faceView.AnimHeight) + extension)
+                                    faceView.VideoWidth, faceView.VideoHeight) + extension)
                                 : null;
                             var canceled = CaptureTurntableVideos(
-                                preview, target, backdrop, fullView, faceView, settings.format,
+                                preview, target, backdrop, fullView, faceView, videoFormat,
                                 fullPath, facePath, captureName, videoFrameCount, total, progress, ref step);
                             if (canceled)
                             {
@@ -337,17 +379,8 @@ namespace Hidano.AvatarSetupTool.Editor
                     }
                 }
 
-                var pngCount = targets.Length * (settings.SelectedDirectionCount(false)
-                    + settings.SelectedDirectionCount(true));
-                var videoCount = targets.Length * settings.ViewCount;
-                var summary = settings.format switch
-                {
-                    CaptureOutputFormat.Mp4 => $"PNG {pngCount} 枚と MP4 {videoCount} 本",
-                    CaptureOutputFormat.Gif => $"PNG {pngCount} 枚と GIF {videoCount} 本",
-                    CaptureOutputFormat.ProRes422 => $"PNG {pngCount} 枚と ProRes MOV {videoCount} 本",
-                    _ => $"PNG {pngCount} 枚",
-                };
-                Debug.Log($"[AvatarSetupTool] {modelName}: {summary}を保存しました: {outputDir}");
+                Debug.Log($"[AvatarSetupTool] {modelName}: "
+                    + $"{OutputSummary(settings, targets.Length, selectedDirectionCount)}を保存しました: {outputDir}");
                 UpdateTimeCalibration(stopwatch.Elapsed.TotalSeconds, EstimateSecondsForViews(views, settings));
                 return new CaptureResult { Success = true, OutputDirectory = outputDir };
             }
@@ -369,44 +402,80 @@ namespace Hidano.AvatarSetupTool.Editor
             }
         }
 
+        /// <summary>保存内容のログ用サマリー (例: "PNG 8 枚と MP4 1 本")。</summary>
+        private static string OutputSummary(CaptureSettings settings, int targetCount, int selectedDirectionCount)
+        {
+            var parts = new List<string>(2);
+            if (settings.exportStillImages)
+            {
+                parts.Add($"PNG {targetCount * selectedDirectionCount} 枚");
+            }
+
+            var videoCount = targetCount * settings.ViewCount;
+            switch (settings.VideoFormat)
+            {
+                case CaptureVideoFormat.Mp4:
+                    parts.Add($"MP4 {videoCount} 本");
+                    break;
+                case CaptureVideoFormat.Gif:
+                    parts.Add($"GIF {videoCount} 本");
+                    break;
+                case CaptureVideoFormat.ProRes422:
+                    parts.Add($"ProRes MOV {videoCount} 本");
+                    break;
+            }
+
+            return string.Join("と", parts);
+        }
+
         /// <summary>
         /// UI 表示用のメモリ使用量見積もり (バイト)。モデルのアスペクト比が判明する前の
         /// 概算のため正方形を仮定する。実行時には実際の構図で再検証される。
         /// GIF は全フレームを保持してから書き出すため、フレームを 1 枚ずつ逐次エンコードする
         /// MP4 / ProRes より見積もりが大きくなる (これは仕様)。
         /// </summary>
-        public static long EstimateRequiredBytes(int imageSize, CaptureOutputFormat format, CaptureSettings settings)
+        public static long EstimateRequiredBytes(CaptureSettings settings)
         {
             return EstimateRequiredBytes(
-                imageSize, format, settings, SystemInfo.maxTextureSize, SystemInfo.graphicsMemorySize);
+                settings, SystemInfo.maxTextureSize, SystemInfo.graphicsMemorySize);
         }
 
         /// <summary>
         /// 環境値 (maxTextureSize / graphicsMemoryMb) を引数で受ける実体。
         /// タイルサイズと適用倍率は実行時と同じレイアウト計算 (<see cref="TileLayout"/>) から取り、
-        /// 見積もりと実行を一致させる。
+        /// 見積もりと実行を一致させる。静止画と動画は解像度が独立なので、それぞれの設定値で算定する。
         /// </summary>
         internal static long EstimateRequiredBytes(
-            int imageSize, CaptureOutputFormat format, CaptureSettings settings,
-            int maxTextureSize, int graphicsMemoryMb)
+            CaptureSettings settings, int maxTextureSize, int graphicsMemoryMb)
         {
-            var renderPixels = (long)imageSize * imageSize;
-            var layout = TileLayout.Compute(
-                imageSize, imageSize, TileLayout.PreferredFactor(imageSize, imageSize),
-                TileSideLimits.Compute(maxTextureSize, graphicsMemoryMb));
-            var bytes = StillPeakBytes(renderPixels, layout);
-            var animPixels = renderPixels / (SuperSampleFactor * SuperSampleFactor);
-            if (format == CaptureOutputFormat.Gif)
+            long bytes = 0;
+            if (settings.exportStillImages)
+            {
+                var imageSize = settings.NormalizedImageSize;
+                var layout = TileLayout.Compute(
+                    imageSize, imageSize, TileLayout.PreferredFactor(imageSize, imageSize),
+                    TileSideLimits.Compute(maxTextureSize, graphicsMemoryMb));
+                bytes += StillPeakBytes((long)imageSize * imageSize, layout);
+            }
+
+            var videoPixels = (long)settings.NormalizedVideoSize * settings.NormalizedVideoSize;
+            if (settings.CaptureVideo)
+            {
+                // フレームは SSAA 付きで描画してから縮小するため、読み戻し 1 枚分を常に確保する
+                bytes += videoPixels * (SuperSampleFactor * SuperSampleFactor) * 4;
+            }
+
+            if (settings.VideoFormat == CaptureVideoFormat.Gif)
             {
                 // 構図ごとに 8 フレームを保持し、量子化でさらに数フレーム分使う
                 var selectedFrames = settings.SelectedDirectionCount(false)
                     + settings.SelectedDirectionCount(true);
-                bytes += animPixels * 4 * (selectedFrames + settings.ViewCount * 2);
+                bytes += videoPixels * 4 * (selectedFrames + settings.ViewCount * 2);
             }
-            else if (format == CaptureOutputFormat.Mp4 || format == CaptureOutputFormat.ProRes422)
+            else if (settings.CaptureVideo)
             {
                 // 逐次エンコードのため縮小済みフレーム 1 枚分のバッファのみ
-                bytes += animPixels * 4 * settings.ViewCount;
+                bytes += videoPixels * 4 * settings.ViewCount;
             }
 
             return bytes;
@@ -427,13 +496,13 @@ namespace Hidano.AvatarSetupTool.Editor
         public static long MemoryBudgetBytes => (long)SystemInfo.systemMemorySize * 1024 * 1024 / 2;
 
         /// <summary>
-        /// 正方形構図を仮定しても H.264 の上限を確実に超える解像度設定かどうか (UI の事前判定用)。
+        /// 正方形構図を仮定しても H.264 の上限を確実に超える動画解像度かどうか (UI の事前判定用)。
         /// 横に広いモデルで幅だけ超えるケースは実行前チェック (<see cref="Capture"/> 内) が検出する。
         /// </summary>
-        public static bool ExceedsH264Limit(int normalizedImageSize)
+        public static bool ExceedsH264Limit(int normalizedVideoSize)
         {
-            long videoSize = normalizedImageSize / SuperSampleFactor;
-            return videoSize > H264MaxDimension || videoSize * videoSize > H264MaxPixels;
+            long size = normalizedVideoSize;
+            return size > H264MaxDimension || size * size > H264MaxPixels;
         }
 
         /// <summary>
@@ -443,30 +512,33 @@ namespace Hidano.AvatarSetupTool.Editor
         /// </summary>
         public static long EstimateOutputBytes(CaptureSettings settings)
         {
-            var size = (long)settings.NormalizedImageSize;
-            var renderPixels = size * size;
-            var animPixels = renderPixels / (SuperSampleFactor * SuperSampleFactor);
+            var stillSize = (long)settings.NormalizedImageSize;
+            var stillPixels = stillSize * stillSize;
+            var videoSize = (long)settings.NormalizedVideoSize;
+            var videoPixels = videoSize * videoSize;
             var fullDirectionCount = settings.SelectedDirectionCount(false);
             var faceDirectionCount = settings.SelectedDirectionCount(true);
 
             // PNG: 実測 0.15 bytes/px 程度 → 0.25 bytes/px で見積もる
-            var bytes = renderPixels / 4 * (fullDirectionCount + faceDirectionCount);
+            var bytes = settings.exportStillImages
+                ? stillPixels / 4 * (fullDirectionCount + faceDirectionCount)
+                : 0L;
 
             var frames = (long)Mathf.RoundToInt(VideoFrameRate * settings.SecondsPerRotation);
-            switch (settings.format)
+            switch (settings.VideoFormat)
             {
-                case CaptureOutputFormat.Gif:
+                case CaptureVideoFormat.Gif:
                     // 実測 0.16 bytes/px/フレーム程度 → 0.25 bytes/px
-                    bytes += animPixels / 4 * (fullDirectionCount + faceDirectionCount);
+                    bytes += videoPixels / 4 * (fullDirectionCount + faceDirectionCount);
                     break;
-                case CaptureOutputFormat.Mp4:
+                case CaptureVideoFormat.Mp4:
                     // MediaEncoder (High) のビットレートは解像度基準でコンテンツ依存が小さい。
                     // 実測 0.04 bit/px/フレーム程度 → 0.1 bit/px
-                    bytes += animPixels * frames / 80 * settings.ViewCount;
+                    bytes += videoPixels * frames / 80 * settings.ViewCount;
                     break;
-                case CaptureOutputFormat.ProRes422:
+                case CaptureVideoFormat.ProRes422:
                     // 固定品質 (qScale 2) の実測 2.3 bit/px/フレーム程度 → 3 bit/px
-                    bytes += animPixels * 3 / 8 * frames * settings.ViewCount;
+                    bytes += videoPixels * 3 / 8 * frames * settings.ViewCount;
                     break;
             }
 
@@ -502,8 +574,9 @@ namespace Hidano.AvatarSetupTool.Editor
         /// </summary>
         public static double EstimateCaptureSeconds(CaptureSettings settings)
         {
-            var animSize = settings.NormalizedImageSize / SuperSampleFactor;
-            var view = new ViewSpec(Vector3.zero, 1f, 0f, animSize, animSize);
+            var stillSize = settings.NormalizedImageSize;
+            var videoSize = settings.NormalizedVideoSize;
+            var view = new ViewSpec(Vector3.zero, 1f, 0f, stillSize, stillSize, videoSize, videoSize);
             return EstimateSecondsForViews(new[] { (view, view) }, settings) * TimeCalibrationFactor;
         }
 
@@ -529,23 +602,30 @@ namespace Hidano.AvatarSetupTool.Editor
                         continue;
                     }
 
-                    var renderPixels = (double)view.RenderWidth * view.RenderHeight;
-                    var stillFactor = StillLayout(view).Factor;
-                    var animPixels = (double)view.AnimWidth * view.AnimHeight;
                     var directionCount = settings.SelectedDirectionCount(isFace);
-                    seconds += directionCount
-                        * (renderPixels * stillFactor * stillFactor / StillRenderRate
-                            + renderPixels / PngEncodeRate);
-                    switch (settings.format)
+                    if (settings.exportStillImages)
                     {
-                        case CaptureOutputFormat.Gif:
-                            seconds += directionCount * animPixels / GifEncodeRate;
+                        var stillPixels = (double)view.StillWidth * view.StillHeight;
+                        var stillFactor = StillLayout(view).Factor;
+                        seconds += directionCount
+                            * (stillPixels * stillFactor * stillFactor / StillRenderRate
+                                + stillPixels / PngEncodeRate);
+                    }
+
+                    // 動画フレームは SSAA 付きで描画してから出力解像度へ縮小する
+                    var videoPixels = (double)view.VideoWidth * view.VideoHeight;
+                    var videoRenderPixels = (double)view.VideoRenderWidth * view.VideoRenderHeight;
+                    switch (settings.VideoFormat)
+                    {
+                        case CaptureVideoFormat.Gif:
+                            seconds += directionCount
+                                * (videoRenderPixels / VideoRenderRate + videoPixels / GifEncodeRate);
                             break;
-                        case CaptureOutputFormat.Mp4:
-                            seconds += frames * (renderPixels / VideoRenderRate + animPixels / Mp4EncodeRate);
+                        case CaptureVideoFormat.Mp4:
+                            seconds += frames * (videoRenderPixels / VideoRenderRate + videoPixels / Mp4EncodeRate);
                             break;
-                        case CaptureOutputFormat.ProRes422:
-                            seconds += frames * (renderPixels / VideoRenderRate + animPixels / ProResEncodeRate);
+                        case CaptureVideoFormat.ProRes422:
+                            seconds += frames * (videoRenderPixels / VideoRenderRate + videoPixels / ProResEncodeRate);
                             break;
                     }
                 }
@@ -662,7 +742,7 @@ namespace Hidano.AvatarSetupTool.Editor
             long gifAccumulated = 0;
             foreach (var (full, face) in views)
             {
-                long animPixels = 0;
+                long gifFramePixels = 0;
                 foreach (var (view, capture) in new[]
                 {
                     (full, settings.CaptureFull),
@@ -674,36 +754,59 @@ namespace Hidano.AvatarSetupTool.Editor
                         continue;
                     }
 
-                    if (view.RenderWidth > maxTextureSize || view.RenderHeight > maxTextureSize)
+                    if (settings.exportStillImages)
                     {
-                        return $"レンダリング解像度 {view.RenderWidth}x{view.RenderHeight} が"
-                            + $"この環境のテクスチャ上限 ({maxTextureSize}px) を超えています。"
-                            + "解像度を下げてください (横に広いモデルは幅が自動拡張されるため、より小さい解像度が必要です)。";
+                        if (view.StillWidth > maxTextureSize || view.StillHeight > maxTextureSize)
+                        {
+                            return $"静止画の解像度 {view.StillWidth}x{view.StillHeight} が"
+                                + $"この環境のテクスチャ上限 ({maxTextureSize}px) を超えています。"
+                                + "解像度を下げてください (横に広いモデルは幅が自動拡張されるため、より小さい解像度が必要です)。";
+                        }
+
+                        // 静止画ピークは新エンコード経路の実バッファ構成で算定する。
+                        // タイルサイズ・適用倍率は実行時と同じレイアウト計算から取り、見積もりと実行を一致させる
+                        peak = Math.Max(peak, StillPeakBytes((long)view.StillWidth * view.StillHeight, StillLayout(view)));
                     }
 
-                    var renderPixels = (long)view.RenderWidth * view.RenderHeight;
-                    // 静止画ピークは新エンコード経路の実バッファ構成で算定する。
-                    // タイルサイズ・適用倍率は実行時と同じレイアウト計算から取り、見積もりと実行を一致させる
-                    peak = Math.Max(peak, StillPeakBytes(renderPixels, StillLayout(view)));
-                    animPixels += (long)view.AnimWidth * view.AnimHeight;
-
-                    if (settings.format == CaptureOutputFormat.Mp4
-                        && (view.AnimWidth > H264MaxDimension || view.AnimHeight > H264MaxDimension
-                            || (long)view.AnimWidth * view.AnimHeight > H264MaxPixels))
+                    if (!settings.CaptureVideo)
                     {
-                        return $"MP4 (H.264) の動画解像度 {view.AnimWidth}x{view.AnimHeight} が"
+                        continue;
+                    }
+
+                    // 動画フレームはタイル分割せず 1 パスで描画するため、SSAA 後のサイズが上限に収まる必要がある
+                    if (view.VideoRenderWidth > maxTextureSize || view.VideoRenderHeight > maxTextureSize)
+                    {
+                        return $"動画のレンダリング解像度 {view.VideoRenderWidth}x{view.VideoRenderHeight}"
+                            + $" (出力 {view.VideoWidth}x{view.VideoHeight} の {SuperSampleFactor} 倍) が"
+                            + $"この環境のテクスチャ上限 ({maxTextureSize}px) を超えています。"
+                            + "動画の解像度を下げてください (横に広いモデルは幅が自動拡張されます)。";
+                    }
+
+                    var videoPixels = (long)view.VideoWidth * view.VideoHeight;
+                    gifFramePixels += videoPixels;
+
+                    // 動画フレーム 1 枚分のピーク: 読み戻し (SSAA 込み) + 縮小後のフレーム
+                    peak = Math.Max(
+                        peak,
+                        ((long)view.VideoRenderWidth * view.VideoRenderHeight + videoPixels) * 4);
+
+                    if (settings.VideoFormat == CaptureVideoFormat.Mp4
+                        && (view.VideoWidth > H264MaxDimension || view.VideoHeight > H264MaxDimension
+                            || (long)view.VideoWidth * view.VideoHeight > H264MaxPixels))
+                    {
+                        return $"MP4 (H.264) の動画解像度 {view.VideoWidth}x{view.VideoHeight} が"
                             + $"エンコーダの上限 ({H264MaxDimension}x2304 相当) を超えています。"
                             + "ProRes 422 (MOV) を使うか、解像度を下げてください"
                             + " (横に広いモデルは幅が自動拡張されるため、より小さい解像度が必要です)。";
                     }
                 }
 
-                if (settings.format == CaptureOutputFormat.Gif)
+                if (settings.VideoFormat == CaptureVideoFormat.Gif)
                 {
                     var selectedFrames = settings.SelectedDirectionCount(false)
                         + settings.SelectedDirectionCount(true);
                     gifAccumulated = Math.Max(
-                        gifAccumulated, animPixels * 4 * (selectedFrames + settings.ViewCount * 2));
+                        gifAccumulated, gifFramePixels * 4 * (selectedFrames + settings.ViewCount * 2));
                 }
             }
 
@@ -769,9 +872,10 @@ namespace Hidano.AvatarSetupTool.Editor
         /// 全方向共通の固定構図を作る。
         /// 全身は高さ基準 (頭上・足元の余白が常に一定) で、横に広いモデルは
         /// 縮小せず画像のアスペクト比を横に広げて収める。高さの解像度は常に固定。
+        /// 静止画と動画は同じ画角のまま、それぞれの指定高さ (stillHeight / videoHeight) で出力する。
         /// </summary>
         private static (ViewSpec Full, ViewSpec Face) ComputeViews(
-            Animator animator, GameObject target, int animHeight)
+            Animator animator, GameObject target, int stillHeight, int videoHeight)
         {
             target.transform.rotation = Quaternion.Euler(0f, Directions[0].Yaw, 0f);
             var bounds = CalculateBounds(target);
@@ -780,15 +884,15 @@ namespace Hidano.AvatarSetupTool.Editor
 
             var fullOrtho = Mathf.Max(bounds.extents.y, 0.001f) * FullBodyMargin;
             var aspect = Mathf.Clamp(radius * FullBodyMargin / fullOrtho, 1f, MaxFullBodyAspect);
-            var animWidth = ToEven(Mathf.RoundToInt(animHeight * aspect));
             var full = new ViewSpec(
                 new Vector3(axis.x, bounds.center.y, axis.z), fullOrtho, radius,
-                animWidth, animHeight);
+                ToEven(Mathf.RoundToInt(stillHeight * aspect)), stillHeight,
+                ToEven(Mathf.RoundToInt(videoHeight * aspect)), videoHeight);
 
             var (faceCenter, faceSize) = GetFaceView(animator, bounds);
             var face = new ViewSpec(
                 new Vector3(axis.x, faceCenter.y, axis.z), faceSize, radius,
-                animHeight, animHeight);
+                stillHeight, stillHeight, videoHeight, videoHeight);
 
             return (full, face);
         }
@@ -861,28 +965,56 @@ namespace Hidano.AvatarSetupTool.Editor
         /// カメラは並行投影かつ -Z 固定なので、ワールド XY 平面上の線をモデルの後方に
         /// 置くだけで、画面上でワールド座標に一致したグリッドになる。y=0 (床) は主線。
         /// モデル側が回転してもグリッドは静止したままになる。
+        /// 線の太さは出力ピクセル基準で決まるため、静止画用と動画用を解像度ごとに作り分ける
+        /// (どちらも出力しない側は生成しない)。
         /// </summary>
         private sealed class GridBackdrop : IDisposable
         {
-            private readonly GameObject full;
-            private readonly GameObject face;
+            private readonly GameObject stillFull;
+            private readonly GameObject stillFace;
+            private readonly GameObject videoFull;
+            private readonly GameObject videoFace;
 
-            public GridBackdrop(PreviewRenderUtility preview, ViewSpec fullView, ViewSpec faceView)
+            public GridBackdrop(
+                PreviewRenderUtility preview, ViewSpec fullView, ViewSpec faceView,
+                bool forStills, bool forVideo)
             {
-                full = CreateGridObject(preview, fullView);
-                face = CreateGridObject(preview, faceView);
+                if (forStills)
+                {
+                    stillFull = CreateGridObject(preview, fullView, fullView.StillWidth, fullView.StillHeight);
+                    stillFace = CreateGridObject(preview, faceView, faceView.StillWidth, faceView.StillHeight);
+                }
+
+                if (forVideo)
+                {
+                    videoFull = CreateGridObject(preview, fullView, fullView.VideoWidth, fullView.VideoHeight);
+                    videoFace = CreateGridObject(preview, faceView, faceView.VideoWidth, faceView.VideoHeight);
+                }
             }
 
-            public void Show(bool showFull)
+            /// <summary>撮影する構図 (全身 / 顔) と出力先 (静止画 / 動画) のグリッドだけを表示する。</summary>
+            public void Show(bool showFull, bool forVideo)
             {
-                full.SetActive(showFull);
-                face.SetActive(!showFull);
+                SetActive(stillFull, !forVideo && showFull);
+                SetActive(stillFace, !forVideo && !showFull);
+                SetActive(videoFull, forVideo && showFull);
+                SetActive(videoFace, forVideo && !showFull);
             }
 
             public void Dispose()
             {
-                Destroy(full);
-                Destroy(face);
+                Destroy(stillFull);
+                Destroy(stillFace);
+                Destroy(videoFull);
+                Destroy(videoFace);
+            }
+
+            private static void SetActive(GameObject go, bool active)
+            {
+                if (go != null)
+                {
+                    go.SetActive(active);
+                }
             }
 
             private static void Destroy(GameObject go)
@@ -907,15 +1039,19 @@ namespace Hidano.AvatarSetupTool.Editor
                 Object.DestroyImmediate(go);
             }
 
-            private static GameObject CreateGridObject(PreviewRenderUtility preview, ViewSpec view)
+            /// <summary>
+            /// 構図 (view) の画角に合わせたグリッドを、指定の出力解像度基準の線幅で作る。
+            /// </summary>
+            private static GameObject CreateGridObject(
+                PreviewRenderUtility preview, ViewSpec view, int outputWidth, int outputHeight)
             {
                 var halfHeight = view.OrthoSize;
-                var halfWidth = view.OrthoSize * view.RenderWidth / view.RenderHeight;
+                var halfWidth = view.OrthoSize * outputWidth / outputHeight;
                 // モデルの回転掃引より奥、ファークリップ (DepthExtent + 1) より手前に置く
                 var z = view.Center.z + view.DepthExtent + 0.5f;
 
                 // 線の太さは画面ピクセル基準 (主線 3px / 細線 1.5px) をワールド単位へ換算する
-                var worldPerPixel = 2f * halfHeight / view.RenderHeight;
+                var worldPerPixel = 2f * halfHeight / outputHeight;
                 var mainWidth = worldPerPixel * 3f;
                 var subWidth = worldPerPixel * 1.5f;
 
@@ -1092,10 +1228,10 @@ namespace Hidano.AvatarSetupTool.Editor
         /// </summary>
         private static bool CaptureTurntableVideos(
             PreviewRenderUtility preview, GameObject target, GridBackdrop backdrop,
-            ViewSpec fullView, ViewSpec faceView, CaptureOutputFormat format, string fullPath, string facePath,
+            ViewSpec fullView, ViewSpec faceView, CaptureVideoFormat format, string fullPath, string facePath,
             string captureName, int frameCount, int total, Func<string, float, bool> progress, ref int step)
         {
-            var label = format == CaptureOutputFormat.Mp4 ? "MP4" : "ProRes";
+            var label = format == CaptureVideoFormat.Mp4 ? "MP4" : "ProRes";
             var canceled = false;
             using (var fullWriter = fullPath == null ? null : CreateVideoWriter(format, fullPath, fullView))
             using (var faceWriter = facePath == null ? null : CreateVideoWriter(format, facePath, faceView))
@@ -1114,15 +1250,15 @@ namespace Hidano.AvatarSetupTool.Editor
 
                     if (fullWriter != null)
                     {
-                        backdrop.Show(showFull: true);
-                        AddVideoFrame(preview, fullWriter, fullView);
+                        backdrop.Show(showFull: true, forVideo: true);
+                        fullWriter.AddFrame(RenderVideoFrame(preview, fullView, topDown: false));
                         step++;
                     }
 
                     if (faceWriter != null)
                     {
-                        backdrop.Show(showFull: false);
-                        AddVideoFrame(preview, faceWriter, faceView);
+                        backdrop.Show(showFull: false, forVideo: true);
+                        faceWriter.AddFrame(RenderVideoFrame(preview, faceView, topDown: false));
                         step++;
                     }
                 }
@@ -1145,35 +1281,41 @@ namespace Hidano.AvatarSetupTool.Editor
             }
         }
 
-        private static IVideoFrameWriter CreateVideoWriter(CaptureOutputFormat format, string path, ViewSpec view)
+        private static IVideoFrameWriter CreateVideoWriter(CaptureVideoFormat format, string path, ViewSpec view)
         {
             try
             {
-                return format == CaptureOutputFormat.Mp4
-                    ? (IVideoFrameWriter)new Mp4Writer(path, view.AnimWidth, view.AnimHeight, VideoFrameRate)
-                    : new ProResWriter(path, view.AnimWidth, view.AnimHeight, VideoFrameRate);
+                return format == CaptureVideoFormat.Mp4
+                    ? (IVideoFrameWriter)new Mp4Writer(path, view.VideoWidth, view.VideoHeight, VideoFrameRate)
+                    : new ProResWriter(path, view.VideoWidth, view.VideoHeight, VideoFrameRate);
             }
             catch (InvalidOperationException e)
             {
                 // MediaEncoder は解像度超過などで初期化に失敗すると素の例外を投げる
                 throw new InvalidOperationException(
-                    $"動画エンコーダの初期化に失敗しました ({view.AnimWidth}x{view.AnimHeight})。"
+                    $"動画エンコーダの初期化に失敗しました ({view.VideoWidth}x{view.VideoHeight})。"
                     + "H.264 の解像度上限を超えているか、出力先に書き込めない可能性があります。"
                     + "ProRes 422 (MOV) を使うか、解像度を下げてください。", e);
             }
         }
 
-        private static void AddVideoFrame(PreviewRenderUtility preview, IVideoFrameWriter writer, ViewSpec view)
+        /// <summary>
+        /// 動画 1 フレームを描画し、ボックス平均 (SSAA) で動画の出力解像度へ縮小した画素を返す。
+        /// GIF は top-down 行順を、MP4 / ProRes (SetPixels32) はボトムアップ行順を要求する。
+        /// 静止画とは解像度が独立なので、フレームは静止画の描画結果を流用せず個別に描画する。
+        /// </summary>
+        private static Color32[] RenderVideoFrame(PreviewRenderUtility preview, ViewSpec view, bool topDown)
         {
-            var texture = RenderView(preview, view);
+            var texture = RenderView(
+                preview, view.Center, view.OrthoSize, view.DepthExtent,
+                view.VideoRenderWidth, view.VideoRenderHeight);
             var pixels = texture.GetPixels32();
             Object.DestroyImmediate(texture);
-            writer.AddFrame(Downscale(pixels, view.RenderWidth, view.AnimWidth, view.AnimHeight, topDown: false));
+            return Downscale(pixels, view.VideoRenderWidth, view.VideoWidth, view.VideoHeight, topDown);
         }
 
         /// <summary>
-        /// 1 方向分をスーパーサンプリング付きで描画して PNG に保存し、makeGifFrame が真なら
-        /// 同じ描画結果を GIF 用に縮小したフレームを返す (描画は 1 回で共用する)。
+        /// 1 方向分をスーパーサンプリング付きで描画して PNG に保存する。
         /// RGB24 合成バッファを <see cref="ImageConversion.EncodeArrayToPNG"/> で直接 PNG 化する
         /// (Texture2D の全面中間コピーを経由しない省メモリ経路)。エンコード結果が null/空の場合は
         /// 防衛的に検出し、黒フレームと同経路 (<see cref="CaptureRenderFailedException"/>) で
@@ -1182,19 +1324,19 @@ namespace Hidano.AvatarSetupTool.Editor
         /// checkCancel はタイルループのキャンセル判定として RenderStill へ渡す。
         /// shotLabel は描画失敗時の診断メッセージに使う構図/方向の識別子 (例 "Avatar full 045")。
         /// </summary>
-        internal static Color32[] CaptureShot(
-            PreviewRenderUtility preview, ViewSpec view, string filePath, bool makeGifFrame,
+        internal static void CaptureShot(
+            PreviewRenderUtility preview, ViewSpec view, string filePath,
             Func<bool> checkCancel, string shotLabel, string debugText = null)
         {
             var pixels = RenderStill(preview, view, checkCancel, shotLabel);
             var bytes = ImageConversion.EncodeArrayToPNG(
                 pixels, GraphicsFormat.R8G8B8_SRGB,
-                (uint)view.RenderWidth, (uint)view.RenderHeight, (uint)(view.RenderWidth * 3));
+                (uint)view.StillWidth, (uint)view.StillHeight, (uint)(view.StillWidth * 3));
             if (bytes == null || bytes.Length == 0)
             {
                 throw new CaptureRenderFailedException(
                     $"PNG エンコードに失敗しました (EncodeArrayToPNG が空の結果を返しました): {shotLabel}、"
-                    + $"出力解像度 {view.RenderWidth}x{view.RenderHeight}。");
+                    + $"出力解像度 {view.StillWidth}x{view.StillHeight}。");
             }
 
             if (!string.IsNullOrEmpty(debugText))
@@ -1203,9 +1345,6 @@ namespace Hidano.AvatarSetupTool.Editor
             }
 
             File.WriteAllBytes(filePath, bytes);
-            return makeGifFrame
-                ? DownscaleRgb24ToColor32(pixels, view.RenderWidth, view.RenderHeight, view.AnimWidth, view.AnimHeight)
-                : null;
         }
 
         /// <summary>
@@ -1218,8 +1357,8 @@ namespace Hidano.AvatarSetupTool.Editor
         private static TileLayout StillLayout(ViewSpec view)
         {
             return TileLayout.Compute(
-                view.RenderWidth, view.RenderHeight,
-                TileLayout.PreferredFactor(view.RenderWidth, view.RenderHeight),
+                view.StillWidth, view.StillHeight,
+                TileLayout.PreferredFactor(view.StillWidth, view.StillHeight),
                 TileSideLimits.Compute(SystemInfo.maxTextureSize, SystemInfo.graphicsMemorySize));
         }
 
@@ -1262,11 +1401,11 @@ namespace Hidano.AvatarSetupTool.Editor
             {
                 Debug.LogWarning(
                     $"[AvatarSetupTool] SSAA 倍率を要求値 {layout.RequestedFactor} から {layout.Factor} に下げました"
-                    + $" ({view.RenderWidth}x{view.RenderHeight}、レンダ辺長上限が極端に小さい環境のため)。");
+                    + $" ({view.StillWidth}x{view.StillHeight}、レンダ辺長上限が極端に小さい環境のため)。");
             }
 
-            var width = view.RenderWidth;
-            var height = view.RenderHeight;
+            var width = view.StillWidth;
+            var height = view.StillHeight;
             var factor = layout.Factor;
             var result = new byte[width * height * 3];
 
@@ -1452,57 +1591,6 @@ namespace Hidano.AvatarSetupTool.Editor
                     dest[offset + 2] = (byte)((b + samples / 2) / samples);
                 }
             }
-        }
-
-        /// <summary>
-        /// RGB24 (3 bytes/px)・ボトムアップ行順の静止画合成バッファをアニメーション解像度の
-        /// Color32[] (top-down 行順、GIF 用) へボックス平均で縮小する。
-        /// 丸めは <see cref="DownscaleInto"/> と同一、アルファは 255 固定で、
-        /// 現行の Downscale(topDown: true) と同一の画素値になる (GIF フレーム不変の根拠)。
-        /// GIF が要求する top-down への行反転はこの縮小 1 箇所でのみ行う。
-        /// 前提: sourceHeight == destHeight * (sourceWidth / destWidth)。
-        /// </summary>
-        internal static Color32[] DownscaleRgb24ToColor32(
-            byte[] source, int sourceWidth, int sourceHeight, int destWidth, int destHeight)
-        {
-            var factor = sourceWidth / destWidth;
-            var samples = factor * factor;
-            var result = new Color32[destWidth * destHeight];
-            for (var y = 0; y < destHeight; y++)
-            {
-                // 出力行 y (top-down) はボトムアップなソースの上から y 番目のブロック行に対応する
-                var sourceBlockRow = sourceHeight - (y + 1) * factor;
-                for (var x = 0; x < destWidth; x++)
-                {
-                    var r = 0;
-                    var g = 0;
-                    var b = 0;
-                    for (var dy = 0; dy < factor; dy++)
-                    {
-                        var rowStart = ((sourceBlockRow + dy) * sourceWidth + x * factor) * 3;
-                        for (var dx = 0; dx < factor; dx++)
-                        {
-                            r += source[rowStart + dx * 3];
-                            g += source[rowStart + dx * 3 + 1];
-                            b += source[rowStart + dx * 3 + 2];
-                        }
-                    }
-
-                    result[y * destWidth + x] = new Color32(
-                        (byte)((r + samples / 2) / samples),
-                        (byte)((g + samples / 2) / samples),
-                        (byte)((b + samples / 2) / samples),
-                        255);
-                }
-            }
-
-            return result;
-        }
-
-        private static Texture2D RenderView(PreviewRenderUtility preview, ViewSpec view)
-        {
-            return RenderView(
-                preview, view.Center, view.OrthoSize, view.DepthExtent, view.RenderWidth, view.RenderHeight);
         }
 
         private static Texture2D RenderView(

@@ -106,7 +106,7 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
                 LogAssert.Expect(LogType.Warning, new Regex("黒フレームを検出したためタイルを再描画します"));
                 Assert.Throws<CaptureRenderFailedException>(
                     () => ModelCaptureService.CaptureShot(
-                        preview, MakeView(128, 128), filePath, makeGifFrame: false,
+                        preview, MakeView(128, 128), filePath,
                         checkCancel: null, shotLabel: "test full 000"));
 
                 Assert.That(File.Exists(filePath), Is.False, "失敗時に黒い PNG が保存されないこと");
@@ -118,16 +118,13 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
             }
         }
 
-        /// <summary>
-        /// レンダ解像度から ViewSpec を作る。ViewSpec はアニメ解像度 × SuperSampleFactor が
-        /// レンダ解像度になる契約のため、逆算して渡す (レンダ解像度は偶数であること)。
-        /// </summary>
-        private static ModelCaptureService.ViewSpec MakeView(int renderWidth, int renderHeight)
+        /// <summary>静止画の出力解像度から ViewSpec を作る (動画解像度はこのテストでは使わない)。</summary>
+        private static ModelCaptureService.ViewSpec MakeView(int stillWidth, int stillHeight)
         {
             return new ModelCaptureService.ViewSpec(
-                Vector3.zero, 1f, 2f,
-                renderWidth / ModelCaptureService.SuperSampleFactor,
-                renderHeight / ModelCaptureService.SuperSampleFactor);
+                Vector3.zero, 1f, 2f, stillWidth, stillHeight,
+                stillWidth / ModelCaptureService.SuperSampleFactor,
+                stillHeight / ModelCaptureService.SuperSampleFactor);
         }
 
         /// <summary>描画失敗 (TDR / 確保失敗) 相当の読み戻し結果 (RGB 全黒、アルファ不透明) を作る。</summary>

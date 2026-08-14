@@ -3,10 +3,13 @@ using UnityEngine;
 
 namespace Hidano.AvatarSetupTool.Editor
 {
-    /// <summary>キャプチャの出力形式。EditorPrefs に int で保存されるため既存値の順序は変えないこと。</summary>
-    public enum CaptureOutputFormat
+    /// <summary>
+    /// 動画の形式。EditorPrefs に int で保存されるため既存値の順序は変えないこと。
+    /// <see cref="CaptureSettings.VideoFormat"/> は動画が無効なとき None を返す。
+    /// </summary>
+    public enum CaptureVideoFormat
     {
-        ImagesOnly,
+        None,
         Mp4,
         Gif,
         ProRes422,
@@ -48,7 +51,17 @@ namespace Hidano.AvatarSetupTool.Editor
         /// </summary>
         public const string LegacyFileNamePattern = "<Target>_<Direction>";
 
-        public CaptureOutputFormat format = CaptureOutputFormat.ImagesOnly;
+        /// <summary>静止画 (PNG) を書き出すか。</summary>
+        public bool exportStillImages = true;
+
+        /// <summary>動画を書き出すか。形式は <see cref="videoFormat"/> で選ぶ。</summary>
+        public bool exportVideo;
+
+        /// <summary>
+        /// 動画の形式。<see cref="exportVideo"/> が false の間も保持され、
+        /// 再び有効にしたときに選び直さずに済む。実際の出力形式は <see cref="VideoFormat"/> を見ること。
+        /// </summary>
+        public CaptureVideoFormat videoFormat = CaptureVideoFormat.Mp4;
 
         public CaptureViewMode viewMode = CaptureViewMode.Both;
 
@@ -62,6 +75,14 @@ namespace Hidano.AvatarSetupTool.Editor
 
         /// <summary>PNG の高さ (px)。幅はモデルのアスペクト比に応じて自動で広がる。</summary>
         public int imageSize = 2048;
+
+        public const int DefaultVideoSize = 1024;
+
+        /// <summary>
+        /// 動画 (MP4 / GIF / ProRes) の高さ (px)。静止画とは独立に指定する。
+        /// 幅は PNG と同じアスペクト比で自動的に広がる。
+        /// </summary>
+        public int videoSize = DefaultVideoSize;
 
         public RotationSpeedPreset rotationSpeed = RotationSpeedPreset.Seconds10;
 
@@ -81,6 +102,12 @@ namespace Hidano.AvatarSetupTool.Editor
         /// 出力フォルダの debug_info.md へ書き出し、PNG のメタデータ (iTXt) にも埋め込む。
         /// </summary>
         public bool includeDebugInfo;
+
+        /// <summary>実際に出力する動画の形式 (動画が無効なら None)。</summary>
+        public CaptureVideoFormat VideoFormat => exportVideo ? videoFormat : CaptureVideoFormat.None;
+
+        /// <summary>動画 (MP4 / GIF / ProRes) を出力するか。</summary>
+        public bool CaptureVideo => VideoFormat != CaptureVideoFormat.None;
 
         public bool CaptureFull => (fullDirectionMask & AllDirectionsMask) != 0;
 
@@ -117,9 +144,18 @@ namespace Hidano.AvatarSetupTool.Editor
         };
 
         /// <summary>
-        /// <see cref="imageSize"/> を範囲内かつ 4 の倍数に丸めた値。
-        /// GIF/MP4/ProRes は PNG の 1/2 解像度で、H.264 が偶数解像度を要求するため 4 の倍数に揃える。
+        /// 解像度を範囲内かつ 4 の倍数に丸める。H.264 が偶数解像度を要求するため 4 の倍数に揃え、
+        /// 静止画も同じ丸め方にして両者の構図 (アスペクト比) のずれを最小にする。
         /// </summary>
-        public int NormalizedImageSize => Mathf.Clamp((imageSize + 2) / 4 * 4, MinImageSize, MaxImageSize);
+        public static int NormalizeSize(int size)
+        {
+            return Mathf.Clamp((size + 2) / 4 * 4, MinImageSize, MaxImageSize);
+        }
+
+        /// <summary><see cref="imageSize"/> を丸めた実際の撮影解像度。</summary>
+        public int NormalizedImageSize => NormalizeSize(imageSize);
+
+        /// <summary><see cref="videoSize"/> を丸めた実際の動画解像度。</summary>
+        public int NormalizedVideoSize => NormalizeSize(videoSize);
     }
 }

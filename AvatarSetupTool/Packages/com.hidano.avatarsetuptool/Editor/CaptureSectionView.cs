@@ -14,8 +14,12 @@ namespace Hidano.AvatarSetupTool.Editor
     {
         private const string SettingsPrefsKey = "Hidano.AvatarSetupTool.ModelCapture.Settings";
         private static readonly int[] SizePresets = { 256, 512, 1024, 2048, 4096, 8192 };
-        private static readonly string[] FormatLabels =
-            { "画像のみ (PNG)", "PNG + MP4", "PNG + GIF", "PNG + ProRes 422 (MOV)" };
+
+        /// <summary>動画形式のドロップダウン。None は選ばせないため個別に並べる。</summary>
+        private static readonly CaptureVideoFormat[] VideoFormats =
+            { CaptureVideoFormat.Mp4, CaptureVideoFormat.Gif, CaptureVideoFormat.ProRes422 };
+        private static readonly string[] VideoFormatLabels =
+            { "MP4", "GIF (8 方向のコマ送り)", "ProRes 422 (MOV)" };
         private static readonly string[] RotationLabels =
             { "5 秒で 1 周", "10 秒で 1 周", "20 秒で 1 周", "カスタム" };
         private static readonly string[] ViewModeLabels = { "全身のみ", "顔のみ", "全部" };
@@ -37,8 +41,12 @@ namespace Hidano.AvatarSetupTool.Editor
         };
         private const float DirectionToggleWidth = 48f;
 
+        /// <summary>EditorGUI.indentLevel 1 段分の字下げ幅 (px)。</summary>
+        private const float IndentWidth = 15f;
+
         private CaptureSettings settings = new CaptureSettings();
-        private bool customSize;
+        private bool customImageSize;
+        private bool customVideoSize;
         private Vector2 scroll;
 
         public CaptureSectionView()
@@ -53,18 +61,14 @@ namespace Hidano.AvatarSetupTool.Editor
             EditorGUI.BeginChangeCheck();
 
             EditorGUILayout.Space();
-            settings.format = (CaptureOutputFormat)EditorGUILayout.Popup("出力形式", (int)settings.format, FormatLabels);
-            DrawCaptureRangeMatrix();
+            DrawStillOutput();
+            DrawVideoOutput();
+            DrawH264LimitWarning();
+
+            EditorGUILayout.Space();
             settings.includeDebugInfo = EditorGUILayout.Toggle(
                 new GUIContent("デバッグ情報を記録", "出所情報を debug_info.md と PNG メタデータへ記録します"),
                 settings.includeDebugInfo);
-
-            DrawResolution();
-            DrawH264LimitWarning();
-            if (settings.format == CaptureOutputFormat.Mp4 || settings.format == CaptureOutputFormat.ProRes422)
-            {
-                DrawRotationSpeed();
-            }
 
             DrawFileName();
             DrawOutputRoot();
@@ -96,12 +100,21 @@ namespace Hidano.AvatarSetupTool.Editor
             EditorGUILayout.EndScrollView();
         }
 
+        /// <summary>
+        /// 撮影範囲 (全身 / 顔 × 8 方向) のマトリクス。静止画のグループに属し、
+        /// 静止画が無効なら全体をグレーアウトする (選択自体は動画の本数にも適用される)。
+        /// GIF は方向選択をフレームとして使うため、GIF を出力する間も操作できるようにする。
+        /// </summary>
         private void DrawCaptureRangeMatrix()
         {
-            EditorGUILayout.Space();
-            EditorGUILayout.LabelField("撮影範囲", EditorStyles.boldLabel);
-            DrawDirectionRow("全身", false);
-            DrawDirectionRow("顔", true);
+            var used = settings.exportStillImages || settings.VideoFormat == CaptureVideoFormat.Gif;
+            using (new EditorGUI.DisabledScope(!used))
+            {
+                EditorGUILayout.LabelField(
+                    new GUIContent("撮影範囲", "全身 / 顔の選択は動画にも適用されます"));
+                DrawDirectionRow("全身", false);
+                DrawDirectionRow("顔", true);
+            }
         }
 
         private void DrawDirectionRow(string label, bool face)
@@ -113,6 +126,11 @@ namespace Hidano.AvatarSetupTool.Editor
 
             using (new EditorGUILayout.HorizontalScope())
             {
+                // トグルごとにインデントが入るとラベルが幅からはみ出るため、行頭でまとめて字下げする
+                var indentLevel = EditorGUI.indentLevel;
+                EditorGUI.indentLevel = 0;
+                GUILayout.Space(indentLevel * IndentWidth);
+
                 EditorGUI.showMixedValue = mixed;
                 EditorGUI.BeginChangeCheck();
                 var master = EditorGUILayout.ToggleLeft(label, allSelected, GUILayout.Width(DirectionToggleWidth));
@@ -127,13 +145,16 @@ namespace Hidano.AvatarSetupTool.Editor
                 for (var i = 0; i < DirectionLabels.Length; i++)
                 {
                     var selected = (mask & (1 << i)) != 0;
-                    var next = EditorGUILayout.ToggleLeft(DirectionLabels[i], selected, GUILayout.Width(DirectionToggleWidth));
+                    var next = EditorGUILayout.ToggleLeft(
+                        DirectionLabels[i], selected, GUILayout.Width(DirectionToggleWidth));
                     if (next != selected)
                     {
                         mask = next ? mask | (1 << i) : mask & ~(1 << i);
                         SetDirectionMask(face, mask);
                     }
                 }
+
+                EditorGUI.indentLevel = indentLevel;
             }
         }
 
@@ -161,6 +182,8 @@ namespace Hidano.AvatarSetupTool.Editor
                 try
                 {
                     EditorJsonUtility.FromJsonOverwrite(json, settings);
+                    migrated = MigrateLegacySettings(json);
+
                     if (settings.fullDirectionMask == -1 || settings.faceDirectionMask == -1)
                     {
                         switch (settings.viewMode)
@@ -202,11 +225,80 @@ namespace Hidano.AvatarSetupTool.Editor
                 settings.outputRoot = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
             }
 
-            customSize = Array.IndexOf(SizePresets, settings.imageSize) < 0;
+            customImageSize = Array.IndexOf(SizePresets, settings.imageSize) < 0;
+            customVideoSize = Array.IndexOf(SizePresets, settings.videoSize) < 0;
             if (migrated)
             {
                 SaveSettings();
             }
+        }
+
+        /// <summary>
+        /// 旧「出力形式」(静止画と動画をひとつの列挙で持っていた頃) と、静止画・動画で
+        /// 共通だった解像度を、現在のフィールドへ移行する。移行した場合は true を返す。
+        /// </summary>
+        private bool MigrateLegacySettings(string json)
+        {
+            var legacy = new LegacySettings();
+            EditorJsonUtility.FromJsonOverwrite(json, legacy);
+            var migrated = false;
+            if (legacy.format >= 0)
+            {
+                ApplyLegacyOutputFormat((LegacyOutputFormat)legacy.format);
+                migrated = true;
+            }
+
+            if (legacy.videoSize < 0)
+            {
+                // 静止画と動画の解像度を分ける前は、動画が PNG の 1/2 固定だった
+                settings.videoSize = CaptureSettings.NormalizeSize(settings.NormalizedImageSize / 2);
+                migrated = true;
+            }
+
+            return migrated;
+        }
+
+        private void ApplyLegacyOutputFormat(LegacyOutputFormat format)
+        {
+            switch (format)
+            {
+                case LegacyOutputFormat.Mp4:
+                case LegacyOutputFormat.Mp4Only:
+                    settings.videoFormat = CaptureVideoFormat.Mp4;
+                    break;
+                case LegacyOutputFormat.Gif:
+                case LegacyOutputFormat.GifOnly:
+                    settings.videoFormat = CaptureVideoFormat.Gif;
+                    break;
+                case LegacyOutputFormat.ProRes422:
+                case LegacyOutputFormat.ProRes422Only:
+                    settings.videoFormat = CaptureVideoFormat.ProRes422;
+                    break;
+            }
+
+            settings.exportVideo = format != LegacyOutputFormat.ImagesOnly;
+            // Mp4Only 以降は「動画のみ」を表す値だった
+            settings.exportStillImages = format < LegacyOutputFormat.Mp4Only;
+        }
+
+        /// <summary>移行専用の旧フィールド。JSON に無ければ番兵値 (-1) のまま残る。</summary>
+        [Serializable]
+        private sealed class LegacySettings
+        {
+            public int format = -1;
+            public int videoSize = -1;
+        }
+
+        /// <summary>旧「出力形式」の列挙値 (EditorPrefs に int で保存されていた並び)。</summary>
+        private enum LegacyOutputFormat
+        {
+            ImagesOnly,
+            Mp4,
+            Gif,
+            ProRes422,
+            Mp4Only,
+            GifOnly,
+            ProRes422Only,
         }
 
         private void SaveSettings()
@@ -214,44 +306,97 @@ namespace Hidano.AvatarSetupTool.Editor
             EditorPrefs.SetString(SettingsPrefsKey, EditorJsonUtility.ToJson(settings));
         }
 
-        private void DrawResolution()
+        /// <summary>
+        /// 静止画の出力設定。無効にしても設定は消さずグレーアウトで残し、
+        /// 何を撮る設定になっているかが常に見えるようにする (動画側も同じ)。
+        /// </summary>
+        private void DrawStillOutput()
         {
-            var presetIndex = customSize ? -1 : Array.IndexOf(SizePresets, settings.imageSize);
-            var options = SizePresets.Select(size => new GUIContent($"{size} px"))
-                .Append(new GUIContent("カスタム")).ToArray();
-            var selected = EditorGUILayout.Popup(
-                new GUIContent("解像度 (高さ)", "PNG の高さ。横に広いモデルは幅が自動で拡張されます (最大 8 倍)"),
-                presetIndex < 0 ? SizePresets.Length : presetIndex, options);
-            if (selected < SizePresets.Length)
+            settings.exportStillImages = EditorGUILayout.ToggleLeft(
+                new GUIContent("静止画 (PNG) を書き出す", "選択した方向ごとに PNG を書き出します"),
+                settings.exportStillImages, EditorStyles.boldLabel);
+            EditorGUI.indentLevel++;
+            using (new EditorGUI.DisabledScope(!settings.exportStillImages))
             {
-                customSize = false;
-                settings.imageSize = SizePresets[selected];
+                settings.imageSize = DrawSizeField(
+                    new GUIContent("解像度 (高さ)",
+                        "PNG の高さ。横に広いモデルは幅が自動で拡張されます (最大 8 倍)"),
+                    settings.imageSize, ref customImageSize);
             }
-            else
+
+            DrawCaptureRangeMatrix();
+            EditorGUI.indentLevel--;
+        }
+
+        /// <summary>動画の出力設定 (形式・解像度・回転速度)。</summary>
+        private void DrawVideoOutput()
+        {
+            EditorGUILayout.Space();
+            settings.exportVideo = EditorGUILayout.ToggleLeft(
+                new GUIContent("動画を書き出す",
+                    "ターンテーブル動画 (MP4 / ProRes) または 8 方向のコマ送り GIF を書き出します"),
+                settings.exportVideo, EditorStyles.boldLabel);
+            using (new EditorGUI.DisabledScope(!settings.exportVideo))
             {
-                customSize = true;
                 EditorGUI.indentLevel++;
-                settings.imageSize = EditorGUILayout.DelayedIntField(
-                    $"カスタム ({CaptureSettings.MinImageSize}〜{CaptureSettings.MaxImageSize})", settings.imageSize);
-                if (settings.imageSize != settings.NormalizedImageSize)
+                var selected = EditorGUILayout.Popup(
+                    new GUIContent("形式"),
+                    Mathf.Max(0, Array.IndexOf(VideoFormats, settings.videoFormat)), VideoFormatLabels);
+                settings.videoFormat = VideoFormats[selected];
+
+                settings.videoSize = DrawSizeField(
+                    new GUIContent("解像度 (高さ)", "動画の高さ。静止画とは別に指定できます"),
+                    settings.videoSize, ref customVideoSize);
+
+                // GIF は 8 方向のコマ送りのため回転速度を持たない
+                using (new EditorGUI.DisabledScope(settings.videoFormat == CaptureVideoFormat.Gif))
                 {
-                    EditorGUILayout.LabelField(" ", $"→ {settings.NormalizedImageSize} px に丸めて撮影します (4 の倍数)");
+                    DrawRotationSpeed();
                 }
+
                 EditorGUI.indentLevel--;
             }
         }
 
+        /// <summary>プリセットとカスタム入力を切り替えられる解像度フィールド。丸めた値を予告する。</summary>
+        private static int DrawSizeField(GUIContent label, int size, ref bool custom)
+        {
+            var presetIndex = custom ? -1 : Array.IndexOf(SizePresets, size);
+            var options = SizePresets.Select(preset => new GUIContent($"{preset} px"))
+                .Append(new GUIContent("カスタム")).ToArray();
+            var selected = EditorGUILayout.Popup(
+                label, presetIndex < 0 ? SizePresets.Length : presetIndex, options);
+            if (selected < SizePresets.Length)
+            {
+                custom = false;
+                return SizePresets[selected];
+            }
+
+            custom = true;
+            EditorGUI.indentLevel++;
+            size = EditorGUILayout.DelayedIntField(
+                $"カスタム ({CaptureSettings.MinImageSize}〜{CaptureSettings.MaxImageSize})", size);
+            var normalized = CaptureSettings.NormalizeSize(size);
+            if (size != normalized)
+            {
+                EditorGUILayout.LabelField(" ", $"→ {normalized} px に丸めて撮影します (4 の倍数)");
+            }
+
+            EditorGUI.indentLevel--;
+            return size;
+        }
+
         private void DrawH264LimitWarning()
         {
-            if (settings.format != CaptureOutputFormat.Mp4) return;
-            var videoSize = (long)(settings.NormalizedImageSize / ModelCaptureService.SuperSampleFactor);
-            var exceeds = ModelCaptureService.ExceedsH264Limit(settings.NormalizedImageSize);
+            if (settings.VideoFormat != CaptureVideoFormat.Mp4) return;
+            var videoSize = (long)settings.NormalizedVideoSize;
+            var exceeds = ModelCaptureService.ExceedsH264Limit(settings.NormalizedVideoSize);
             var mayExceed = !exceeds && videoSize * 2 >= ModelCaptureService.H264MaxDimension;
             if (!exceeds && !mayExceed) return;
 
             EditorGUILayout.HelpBox(
                 exceeds
-                    ? $"この解像度では動画が {videoSize}px 四方以上になり、MP4 (H.264) エンコーダの上限 (4096x2304 相当) を超えるため撮影できません。ProRes 422 (MOV) に切り替えるか、解像度を下げてください。"
+                    ? $"この動画解像度では {videoSize}px 四方以上になり、MP4 (H.264) エンコーダの上限 (4096x2304 相当) を超えるため撮影できません。ProRes 422 (MOV) に切り替えるか、動画の解像度を下げてください。"
                     : "横に広いモデルでは全身動画の幅が自動拡張され、MP4 (H.264) エンコーダの上限を超えることがあります。確実に出力するには ProRes 422 (MOV) を使ってください。",
                 exceeds ? MessageType.Error : MessageType.Warning);
             using (new EditorGUILayout.HorizontalScope())
@@ -259,7 +404,7 @@ namespace Hidano.AvatarSetupTool.Editor
                 GUILayout.FlexibleSpace();
                 if (GUILayout.Button("ProRes 422 (MOV) に切り替える", GUILayout.Width(220f)))
                 {
-                    settings.format = CaptureOutputFormat.ProRes422;
+                    settings.videoFormat = CaptureVideoFormat.ProRes422;
                     GUI.FocusControl(null);
                 }
             }
@@ -299,13 +444,28 @@ namespace Hidano.AvatarSetupTool.Editor
                 }
             }
 
+            // 静止画を出さない設定では動画のファイル名を例示する
+            var forStill = settings.exportStillImages;
             var effectivePattern = ModelCaptureService.EffectivePattern(
-                settings.fileNamePattern, false, true, settings.CaptureFull && settings.CaptureFace);
+                settings.fileNamePattern, false, forStill, settings.CaptureFull && settings.CaptureFace);
             // 撮影は方向マスクを正とする (viewMode は移行元の旧設定)。実出力と同じラベルを例示する
             var viewLabel = !settings.CaptureFull && settings.CaptureFace ? "BS" : "full";
-            var preview = CaptureFileName.Resolve(effectivePattern, "Model", "Target", "000", viewLabel,
-                settings.NormalizedImageSize, settings.NormalizedImageSize, DateTime.Now, settings.take);
-            EditorGUILayout.LabelField(" ", $"例: {preview}.png", EditorStyles.miniLabel);
+            var size = forStill ? settings.NormalizedImageSize : settings.NormalizedVideoSize;
+            var preview = CaptureFileName.Resolve(effectivePattern, "Model", "Target",
+                forStill ? "000" : null, viewLabel, size, size, DateTime.Now, settings.take);
+            EditorGUILayout.LabelField(" ", $"例: {preview}{PreviewExtension()}", EditorStyles.miniLabel);
+        }
+
+        /// <summary>ファイル名の例に付ける拡張子。静止画を出す設定では PNG を代表として示す。</summary>
+        private string PreviewExtension()
+        {
+            if (settings.exportStillImages) return ".png";
+            return settings.VideoFormat switch
+            {
+                CaptureVideoFormat.Mp4 => ".mp4",
+                CaptureVideoFormat.Gif => ".gif",
+                _ => ".mov",
+            };
         }
 
         private void DrawOutputRoot()
@@ -329,7 +489,7 @@ namespace Hidano.AvatarSetupTool.Editor
         private void DrawMemoryEstimate()
         {
             EditorGUILayout.Space();
-            var required = ModelCaptureService.EstimateRequiredBytes(settings.NormalizedImageSize, settings.format, settings);
+            var required = ModelCaptureService.EstimateRequiredBytes(settings);
             var budget = ModelCaptureService.MemoryBudgetBytes;
             var requiredMb = required / (1024 * 1024);
             if (required > budget)
@@ -338,7 +498,7 @@ namespace Hidano.AvatarSetupTool.Editor
             }
             else
             {
-                var note = settings.format == CaptureOutputFormat.Gif ? " GIF は全フレームを保持するため多めになります。" : string.Empty;
+                var note = settings.VideoFormat == CaptureVideoFormat.Gif ? " GIF は全フレームを保持するため多めになります。" : string.Empty;
                 var output = ModelCaptureService.EstimateOutputBytes(settings);
                 EditorGUILayout.HelpBox(
                     $"推定メモリ使用量: 約 {requiredMb} MB (正方形想定の概算。横に広いモデルでは増加します)。{note}\n"
@@ -349,13 +509,19 @@ namespace Hidano.AvatarSetupTool.Editor
 
         private string ValidationError(GameObject target)
         {
+            if (!settings.exportStillImages && !settings.CaptureVideo)
+            {
+                return "静止画と動画のどちらかを有効にしてください。";
+            }
+
             if (target != null && settings.ViewCount == 0) return "撮影範囲を 1 つ以上選択してください。";
             if (target == null) return "撮影対象を指定してください。";
             if (string.IsNullOrEmpty(settings.outputRoot)) return "出力先フォルダを指定してください。";
             if (!Directory.Exists(settings.outputRoot)) return $"出力先フォルダが存在しません: {settings.outputRoot}";
-            if (settings.format == CaptureOutputFormat.Mp4 && ModelCaptureService.ExceedsH264Limit(settings.NormalizedImageSize))
+            if (settings.VideoFormat == CaptureVideoFormat.Mp4
+                && ModelCaptureService.ExceedsH264Limit(settings.NormalizedVideoSize))
             {
-                return "MP4 (H.264) では出力できない解像度です。ProRes 422 (MOV) に切り替えるか、解像度を下げてください。";
+                return "MP4 (H.264) では出力できない動画解像度です。ProRes 422 (MOV) に切り替えるか、動画の解像度を下げてください。";
             }
             return null;
         }

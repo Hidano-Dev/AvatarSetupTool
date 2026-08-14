@@ -32,7 +32,8 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
                 source = BuildSmallTestModel(out avatar);
                 var settings = new CaptureSettings
                 {
-                    format = CaptureOutputFormat.ImagesOnly,
+                    exportStillImages = true,
+                    exportVideo = false,
                     viewMode = CaptureViewMode.FullOnly,
                     fullDirectionMask = CaptureSettings.AllDirectionsMask,
                     faceDirectionMask = 0,

@@ -18,7 +18,8 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
             var settings = new CaptureSettings
             {
                 imageSize = CaptureSettings.MinImageSize,
-                format = CaptureOutputFormat.ImagesOnly,
+                exportStillImages = true,
+                exportVideo = false,
                 fullDirectionMask = 1,
                 faceDirectionMask = 0,
             };
@@ -36,7 +37,8 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
             var settings = new CaptureSettings
             {
                 imageSize = CaptureSettings.MinImageSize,
-                format = CaptureOutputFormat.ImagesOnly,
+                exportStillImages = true,
+                exportVideo = false,
                 fullDirectionMask = 1,
                 faceDirectionMask = 0,
             };
@@ -55,7 +57,8 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
             RunCapture(
                 new CaptureSettings
                 {
-                    format = CaptureOutputFormat.ImagesOnly,
+                    exportStillImages = true,
+                    exportVideo = false,
                     fullDirectionMask = (1 << 0) | (1 << 2),
                     faceDirectionMask = 1 << 0,
                     imageSize = CaptureSettings.MinImageSize,
@@ -87,10 +90,12 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
             RunCapture(
                 new CaptureSettings
                 {
-                    format = CaptureOutputFormat.Gif,
+                    exportVideo = true,
+                    videoFormat = CaptureVideoFormat.Gif,
                     fullDirectionMask = 1 << 0,
                     faceDirectionMask = 0,
                     imageSize = CaptureSettings.MinImageSize,
+                    videoSize = CaptureSettings.MinImageSize,
                 },
                 out var pngNames, out var gifNames, out _);
 
@@ -102,9 +107,79 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
                 "未選択ビュー (顔) のファイルが出力されないこと");
         }
 
-        /// <summary>小型テストモデルで実キャプチャを実行し、出力ファイル名と進捗率を収集する。</summary>
+        [Test]
+        public void Capture_GifOnly_WritesGifWithoutPng()
+        {
+            RunCapture(
+                new CaptureSettings
+                {
+                    exportStillImages = false,
+                    exportVideo = true,
+                    videoFormat = CaptureVideoFormat.Gif,
+                    fullDirectionMask = 1 << 0,
+                    faceDirectionMask = 0,
+                    imageSize = CaptureSettings.MinImageSize,
+                    videoSize = CaptureSettings.MinImageSize,
+                },
+                out var pngNames, out var gifNames, out _);
+
+            Assert.That(pngNames, Is.Empty, "「GIF のみ」では PNG を出力しないこと");
+            Assert.That(gifNames, Has.Length.EqualTo(1), "GIF は出力されること");
+        }
+
+        [Test]
+        public void Capture_SeparateSizes_WritesStillAndVideoAtTheirOwnResolution()
+        {
+            // 静止画 512px / 動画 256px。それぞれの設定どおりの高さで出力される
+            const int stillSize = 512;
+            var videoSize = CaptureSettings.MinImageSize;
+            int pngHeight = 0;
+            int gifHeight = 0;
+
+            RunCapture(
+                new CaptureSettings
+                {
+                    exportVideo = true,
+                    videoFormat = CaptureVideoFormat.Gif,
+                    fullDirectionMask = 1 << 0,
+                    faceDirectionMask = 0,
+                    imageSize = stillSize,
+                    videoSize = videoSize,
+                },
+                out _, out _, out _,
+                outputDir =>
+                {
+                    pngHeight = ReadPngHeight(Directory.GetFiles(outputDir, "*.png").Single());
+                    gifHeight = ReadGifHeight(Directory.GetFiles(outputDir, "*.gif").Single());
+                });
+
+            Assert.That(pngHeight, Is.EqualTo(stillSize), "PNG は静止画の解像度で出力されること");
+            Assert.That(gifHeight, Is.EqualTo(videoSize), "GIF は動画の解像度で出力されること");
+        }
+
+        /// <summary>PNG の IHDR から高さを読む。</summary>
+        private static int ReadPngHeight(string path)
+        {
+            var bytes = File.ReadAllBytes(path);
+            // シグネチャ 8 + チャンク長 4 + タイプ 4 + 幅 4 の直後が高さ (ビッグエンディアン)
+            return (bytes[20] << 24) | (bytes[21] << 16) | (bytes[22] << 8) | bytes[23];
+        }
+
+        /// <summary>GIF の論理画面記述子から高さを読む。</summary>
+        private static int ReadGifHeight(string path)
+        {
+            var bytes = File.ReadAllBytes(path);
+            // シグネチャ 6 バイト + 幅 2 バイトの直後が高さ (リトルエンディアン)
+            return bytes[8] | (bytes[9] << 8);
+        }
+
+        /// <summary>
+        /// 小型テストモデルで実キャプチャを実行し、出力ファイル名と進捗率を収集する。
+        /// inspectOutput には出力フォルダを削除する前に検査する処理を渡せる。
+        /// </summary>
         private static void RunCapture(
-            CaptureSettings settings, out string[] pngNames, out string[] gifNames, out List<float> progressRatios)
+            CaptureSettings settings, out string[] pngNames, out string[] gifNames,
+            out List<float> progressRatios, Action<string> inspectOutput = null)
         {
             var outputRoot = Path.Combine(
                 Path.GetTempPath(), "AvatarSetupToolTests_" + Guid.NewGuid().ToString("N"));
@@ -134,6 +209,7 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
                 gifNames = Directory.GetFiles(result.OutputDirectory, "*.gif")
                     .Select(Path.GetFileName).OrderBy(n => n).ToArray();
                 progressRatios = ratios;
+                inspectOutput?.Invoke(result.OutputDirectory);
             }
             finally
             {
