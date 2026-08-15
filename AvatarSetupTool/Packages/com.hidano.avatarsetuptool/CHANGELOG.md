@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-08-15
+
 ### Added
 
 - チェック対象モデルを設定すると、ウィンドウ上部に元 FBX のデバッグ情報 (FBX パス・Exported・Source・Creator) を表示するようにした。Exported が 30 分以上前なら黄色、24 時間以上前なら赤太字で強調する
