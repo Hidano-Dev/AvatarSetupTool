@@ -48,10 +48,55 @@ namespace Hidano.AvatarSetupTool.Editor
         private bool customImageSize;
         private bool customVideoSize;
         private Vector2 scroll;
+        private FileNamePatternUndoProxy patternUndoProxy;
+
+        /// <summary>
+        /// 次の描画でファイル名 TextField のフォーカスを外すフラグ。
+        /// フォーカス中の TextField は編集セッションの文字列を表示し続けるため、
+        /// 外部からの値変更 (ワイルドカード追加や Undo) を反映するにはフォーカス解除が必要。
+        /// </summary>
+        private bool clearFileNameFocus;
+
+        /// <summary>
+        /// ワイルドカード追加を Unity の Undo 履歴に載せるためのプロキシ。
+        /// 設定本体 (<see cref="CaptureSettings"/>) は UnityEngine.Object ではなく
+        /// Undo.RecordObject に渡せないため、パターン文字列だけをこれに写して記録する。
+        /// </summary>
+        private sealed class FileNamePatternUndoProxy : ScriptableObject
+        {
+            public string pattern;
+        }
 
         public CaptureSectionView()
         {
             LoadSettings();
+            patternUndoProxy = ScriptableObject.CreateInstance<FileNamePatternUndoProxy>();
+            patternUndoProxy.hideFlags = HideFlags.HideAndDontSave;
+            patternUndoProxy.pattern = settings.fileNamePattern;
+            Undo.undoRedoPerformed += OnUndoRedoPerformed;
+        }
+
+        /// <summary>Undo 購読とプロキシを破棄する。ウィンドウの OnDisable から呼ぶ。</summary>
+        public void Dispose()
+        {
+            Undo.undoRedoPerformed -= OnUndoRedoPerformed;
+            if (patternUndoProxy != null)
+            {
+                UnityEngine.Object.DestroyImmediate(patternUndoProxy);
+                patternUndoProxy = null;
+            }
+        }
+
+        private void OnUndoRedoPerformed()
+        {
+            if (patternUndoProxy == null || patternUndoProxy.pattern == settings.fileNamePattern)
+            {
+                return;
+            }
+
+            settings.fileNamePattern = patternUndoProxy.pattern;
+            SaveSettings();
+            clearFileNameFocus = true;
         }
 
         /// <summary>撮影セクションを描画する。対象は一時インスタンス化せずそのまま撮影サービスへ渡す。</summary>
@@ -434,19 +479,35 @@ namespace Hidano.AvatarSetupTool.Editor
         private void DrawFileName()
         {
             EditorGUILayout.Space();
+            if (clearFileNameFocus)
+            {
+                GUI.FocusControl(null);
+                clearFileNameFocus = false;
+            }
+
             using (new EditorGUILayout.HorizontalScope())
             {
                 settings.fileNamePattern = EditorGUILayout.TextField("ファイル名", settings.fileNamePattern);
+                // 手入力もプロキシへ追随させ、次のワイルドカード追加の Undo が直前の状態へ戻るようにする
+                patternUndoProxy.pattern = settings.fileNamePattern;
                 if (GUILayout.Button("+ ワイルドカード", GUILayout.Width(110f)))
                 {
+                    // メニュー選択のコールバックは OnGUI の外で走るため、再描画先をここで捕まえておく
+                    var owner = EditorWindow.focusedWindow;
                     var menu = new GenericMenu();
                     foreach (var (token, description) in CaptureFileName.Wildcards)
                     {
                         menu.AddItem(new GUIContent($"{token}  —  {description}"), false, () =>
                         {
-                            settings.fileNamePattern += token;
+                            Undo.RecordObject(patternUndoProxy, "ファイル名にワイルドカードを追加");
+                            patternUndoProxy.pattern += token;
+                            settings.fileNamePattern = patternUndoProxy.pattern;
                             SaveSettings();
-                            GUIUtility.ExitGUI();
+                            clearFileNameFocus = true;
+                            if (owner != null)
+                            {
+                                owner.Repaint();
+                            }
                         });
                     }
                     menu.ShowAsContext();

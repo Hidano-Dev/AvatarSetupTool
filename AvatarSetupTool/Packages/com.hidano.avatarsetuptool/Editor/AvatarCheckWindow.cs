@@ -70,6 +70,8 @@ namespace Hidano.AvatarSetupTool.Editor
         private void OnDisable()
         {
             SaveWindowState();
+            captureSection?.Dispose();
+            captureSection = null;
         }
 
         private void OnFocus()
