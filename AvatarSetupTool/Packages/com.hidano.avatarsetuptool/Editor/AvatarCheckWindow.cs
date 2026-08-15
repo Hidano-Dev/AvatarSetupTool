@@ -63,7 +63,7 @@ namespace Hidano.AvatarSetupTool.Editor
         private void OnEnable()
         {
             LoadWindowState();
-            captureSection = new CaptureSectionView();
+            captureSection = new CaptureSectionView(Repaint);
             LoadCatalog();
         }
 

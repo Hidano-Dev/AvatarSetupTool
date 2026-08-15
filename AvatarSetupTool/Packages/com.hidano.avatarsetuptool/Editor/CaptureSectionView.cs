@@ -67,8 +67,12 @@ namespace Hidano.AvatarSetupTool.Editor
             public string pattern;
         }
 
-        public CaptureSectionView()
+        /// <summary>OnGUI の外 (Undo 通知など) から呼び出し元ウィンドウの再描画を要求する。</summary>
+        private readonly Action repaintRequested;
+
+        public CaptureSectionView(Action repaintRequested = null)
         {
+            this.repaintRequested = repaintRequested;
             LoadSettings();
             patternUndoProxy = ScriptableObject.CreateInstance<FileNamePatternUndoProxy>();
             patternUndoProxy.hideFlags = HideFlags.HideAndDontSave;
@@ -97,6 +101,7 @@ namespace Hidano.AvatarSetupTool.Editor
             settings.fileNamePattern = patternUndoProxy.pattern;
             SaveSettings();
             clearFileNameFocus = true;
+            repaintRequested?.Invoke();
         }
 
         /// <summary>撮影セクションを描画する。対象は一時インスタンス化せずそのまま撮影サービスへ渡す。</summary>
