@@ -189,10 +189,7 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
             Avatar avatar = null;
             try
             {
-                source = BuildSmallTestModel(out avatar);
-
-                // 汎用アバターは Neck ボーンを持たないため、顔アップ構図のフォールバック警告が出る
-                LogAssert.Expect(LogType.Warning, new Regex("Neck ボーンが取得できない"));
+                source = CaptureTestModels.BuildHumanoid("CaptureSelectionModel", out avatar);
 
                 var ratios = new List<float>();
                 var result = ModelCaptureService.Capture(source, settings, (text, ratio) =>
@@ -228,26 +225,6 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
                     Directory.Delete(outputRoot, recursive: true);
                 }
             }
-        }
-
-        /// <summary>
-        /// 小型テストモデルを組む。Capture は「Avatar 付き Animator」を撮影対象として検出するため、
-        /// 骨格を持たない箱モデルに実行時生成の汎用アバターを付けて条件を満たす。
-        /// </summary>
-        private static GameObject BuildSmallTestModel(out Avatar avatar)
-        {
-            var root = new GameObject("CaptureSelectionModel");
-            var body = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            body.name = "Body";
-            body.transform.SetParent(root.transform, false);
-            body.transform.localScale = new Vector3(0.4f, 1f, 0.4f);
-            body.transform.localPosition = new Vector3(0f, 0.5f, 0f);
-
-            var animator = root.AddComponent<Animator>();
-            avatar = AvatarBuilder.BuildGenericAvatar(root, string.Empty);
-            avatar.name = "CaptureSelectionAvatar";
-            animator.avatar = avatar;
-            return root;
         }
     }
 }

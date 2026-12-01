@@ -42,7 +42,8 @@ namespace Hidano.AvatarSetupTool.Editor
 
         /// <summary>
         /// 指定された検査コンテキストを読み取り、検査結果を返します。
-        /// 事前条件: context は null ではなく、Avatars に 1 件以上の Avatar 付き Animator を含みます。
+        /// 事前条件: context は null ではありません。Targets は 1 件以上ですが、プロップなど
+        /// Avatar 付き Animator を持たない対象では Avatars が空 (IsProp が true) になります。
         /// 事後条件: null ではない CheckEvaluation を返します。
         /// 不変条件: 検査対象および参照アセットを変更してはなりません。
         /// </summary>

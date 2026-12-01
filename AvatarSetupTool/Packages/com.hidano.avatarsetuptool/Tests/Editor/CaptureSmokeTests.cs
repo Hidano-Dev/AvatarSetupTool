@@ -43,9 +43,6 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
                     includeDebugInfo = true,
                 };
 
-                // 汎用アバターは Neck ボーンを持たないため、顔アップ構図のフォールバック警告が出る
-                LogAssert.Expect(LogType.Warning, new Regex("Neck ボーンが取得できない"));
-
                 var result = ModelCaptureService.Capture(source, settings);
 
                 Assert.That(result.Error, Is.Null, "成功時はエラーメッセージを持たないこと");
@@ -83,6 +80,88 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
                     Object.DestroyImmediate(avatar);
                 }
 
+                if (Directory.Exists(outputRoot))
+                {
+                    Directory.Delete(outputRoot, recursive: true);
+                }
+            }
+        }
+
+        [Test]
+        public void Capture_PropWithoutAvatar_CapturesRootAsSingleTarget_FullBodyOnly()
+        {
+            var outputRoot = Path.Combine(
+                Path.GetTempPath(), "AvatarSetupToolTests_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(outputRoot);
+            var source = CaptureTestModels.BuildProp("CaptureProp");
+            try
+            {
+                // 全身・顔とも全方向を選択しても、首ボーンが無いため全身の 8 枚だけになる
+                var settings = new CaptureSettings
+                {
+                    exportStillImages = true,
+                    exportVideo = false,
+                    fullDirectionMask = CaptureSettings.AllDirectionsMask,
+                    faceDirectionMask = CaptureSettings.AllDirectionsMask,
+                    imageSize = CaptureSettings.MinImageSize,
+                    outputRoot = outputRoot,
+                };
+
+                LogAssert.Expect(LogType.Warning, new Regex("顔アップを省略して全身のみ撮影します: CaptureProp"));
+
+                var result = ModelCaptureService.Capture(source, settings);
+
+                Assert.That(result.Error, Is.Null);
+                Assert.That(result.Success, Is.True);
+                var pngs = Directory.GetFiles(result.OutputDirectory, "*.png");
+                Assert.That(pngs.Length, Is.EqualTo(8), "プロップは全身の 8 方向だけが出力されること");
+                foreach (var path in pngs)
+                {
+                    var name = Path.GetFileName(path);
+                    Assert.That(name, Does.StartWith("CaptureProp_full_"), "ルート名が <Target> になり、全身のみであること");
+                    AssertLoadablePng(File.ReadAllBytes(path), name);
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(source);
+                if (Directory.Exists(outputRoot))
+                {
+                    Directory.Delete(outputRoot, recursive: true);
+                }
+            }
+        }
+
+        [Test]
+        public void Capture_PropWithFaceOnlySelection_FailsWithoutWritingFiles()
+        {
+            var outputRoot = Path.Combine(
+                Path.GetTempPath(), "AvatarSetupToolTests_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(outputRoot);
+            var source = CaptureTestModels.BuildProp("CaptureProp");
+            try
+            {
+                var settings = new CaptureSettings
+                {
+                    exportStillImages = true,
+                    exportVideo = false,
+                    fullDirectionMask = 0,
+                    faceDirectionMask = CaptureSettings.AllDirectionsMask,
+                    imageSize = CaptureSettings.MinImageSize,
+                    outputRoot = outputRoot,
+                };
+
+                LogAssert.Expect(LogType.Warning, new Regex("顔アップを省略して全身のみ撮影します"));
+
+                var result = ModelCaptureService.Capture(source, settings);
+
+                Assert.That(result.Success, Is.False);
+                Assert.That(result.Error, Does.Contain("首 (Neck / Head) ボーンが見つからない"));
+                Assert.That(Directory.EnumerateFileSystemEntries(outputRoot), Is.Empty, "何も書き出さないこと");
+            }
+            finally
+            {
+                Object.DestroyImmediate(source);
                 if (Directory.Exists(outputRoot))
                 {
                     Directory.Delete(outputRoot, recursive: true);

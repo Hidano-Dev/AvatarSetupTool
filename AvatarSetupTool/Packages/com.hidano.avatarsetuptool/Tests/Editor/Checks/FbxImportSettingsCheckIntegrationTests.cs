@@ -134,6 +134,61 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
             }
         }
 
+        [Test]
+        public void Prop_DoesNotRequireHumanoidRig_AndFixKeepsAnimationType()
+        {
+            var importer = AssetImporter.GetAtPath(AssetPath) as ModelImporter;
+            Assert.That(importer, Is.Not.Null);
+
+            importer.isReadable = false;
+            importer.animationType = ModelImporterAnimationType.None;
+            importer.importBlendShapeNormals = ModelImporterNormals.None;
+            importer.SaveAndReimport();
+
+            var asset = AssetDatabase.LoadAssetAtPath<GameObject>(AssetPath);
+            Assert.That(asset, Is.Not.Null);
+
+            var check = CreateCheck();
+            try
+            {
+                using (var instance = TemporaryAvatarInstance.Create(asset))
+                {
+                    // Avatar 付き Animator を持たないプロップとしてルート全体を検査する
+                    var context = new CheckContext(instance.Root);
+                    Assert.That(context.IsProp, Is.True);
+
+                    var result = check.Evaluate(context);
+                    Assert.That(result.Passed, Is.False);
+                    Assert.That(result.Findings, Has.Count.EqualTo(2));
+                    Assert.That(result.Findings.Select(finding => finding.Message), Has.None.Contains("animationType"),
+                        "プロップではリグ (animationType) を検査しないこと");
+
+                    LogAssert.ignoreFailingMessages = true;
+                    CheckFixResult fixResult;
+                    try
+                    {
+                        fixResult = check.ApplyFix(new CheckFixContext(
+                            new CheckContext(instance.Root),
+                            canPersistComponentEdits: false,
+                            registerComponentEdit: _ => { }));
+                    }
+                    finally
+                    {
+                        LogAssert.ignoreFailingMessages = false;
+                    }
+
+                    Assert.That(fixResult.FixedCount, Is.EqualTo(2));
+                    var reimported = AssetImporter.GetAtPath(AssetPath) as ModelImporter;
+                    Assert.That(reimported.animationType, Is.EqualTo(ModelImporterAnimationType.None),
+                        "プロップの Fix で Humanoid へ変換しないこと");
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(check);
+            }
+        }
+
         private static AvatarCheckDefinition CreateCheck()
         {
             var type = typeof(AvatarCheckDefinition).Assembly.GetType(

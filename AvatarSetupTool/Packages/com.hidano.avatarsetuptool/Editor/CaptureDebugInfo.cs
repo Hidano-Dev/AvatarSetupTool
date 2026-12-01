@@ -28,7 +28,7 @@ namespace Hidano.AvatarSetupTool.Editor
         /// md の書き込みに失敗しても警告ログのみで撮影は続行する。
         /// </summary>
         public static string[] CollectAndWriteMarkdown(
-            string mdPath, GameObject source, string modelName, Animator[] targets, DateTime timestamp,
+            string mdPath, GameObject source, string modelName, GameObject[] targets, DateTime timestamp,
             CaptureSettings settings)
         {
             var sourceLines = CollectSourceLines(source);
@@ -44,7 +44,7 @@ namespace Hidano.AvatarSetupTool.Editor
             {
                 var fbxLines = CollectFbxLines(targets[t]);
                 fbxLines.AddRange(CollectStatsLines(targets[t]));
-                sections.Add((targets[t].gameObject.name, fbxLines));
+                sections.Add((targets[t].name, fbxLines));
                 var all = new List<string>(sourceLines);
                 all.AddRange(fbxLines);
                 all.Add(capturedLine);
@@ -194,7 +194,7 @@ namespace Hidano.AvatarSetupTool.Editor
         /// 三角形数などは Renderer ごとの合計 (同じメッシュを複数の Renderer が
         /// 使っていれば、実際に描画される回数ぶん数える)。
         /// </summary>
-        public static List<string> CollectStatsLines(Animator animator)
+        public static List<string> CollectStatsLines(GameObject target)
         {
             var lines = new List<string>();
             try
@@ -205,7 +205,7 @@ namespace Hidano.AvatarSetupTool.Editor
                 var bones = new HashSet<Transform>();
                 var materialCount = 0;
                 var shaders = new SortedSet<string>(StringComparer.Ordinal);
-                foreach (var renderer in animator.GetComponentsInChildren<Renderer>(true))
+                foreach (var renderer in target.GetComponentsInChildren<Renderer>(true))
                 {
                     var mesh = MeshOf(renderer);
                     if (mesh != null)
@@ -330,9 +330,9 @@ namespace Hidano.AvatarSetupTool.Editor
         /// ターゲットが参照する元 FBX のヘッダメタデータを表示用サマリーとして読み取る。
         /// 元 FBX を特定できなければ null を返す。
         /// </summary>
-        internal static FbxSummary ReadFbxSummary(Animator animator)
+        internal static FbxSummary ReadFbxSummary(GameObject target)
         {
-            var (fbxPath, _, _) = AvatarSourceAssetResolver.FindModelAssetPath(animator);
+            var (fbxPath, _, _) = AvatarSourceAssetResolver.FindModelAssetPath(target);
             return fbxPath == null ? null : ReadFbxSummary(fbxPath);
         }
 
@@ -364,12 +364,12 @@ namespace Hidano.AvatarSetupTool.Editor
         }
 
         /// <summary>ターゲットが参照する元 FBX をたどり、そのヘッダメタデータの情報行を返す。</summary>
-        public static List<string> CollectFbxLines(Animator animator)
+        public static List<string> CollectFbxLines(GameObject target)
         {
             var lines = new List<string>();
             try
             {
-                var (fbxPath, meshCount, totalMeshes) = AvatarSourceAssetResolver.FindModelAssetPath(animator);
+                var (fbxPath, meshCount, totalMeshes) = AvatarSourceAssetResolver.FindModelAssetPath(target);
                 if (fbxPath == null)
                 {
                     lines.Add("FBX: (not found)");

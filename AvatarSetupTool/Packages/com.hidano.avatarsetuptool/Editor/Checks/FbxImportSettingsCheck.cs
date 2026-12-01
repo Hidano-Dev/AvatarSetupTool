@@ -5,12 +5,15 @@ using UnityEngine;
 
 namespace Hidano.AvatarSetupTool.Editor
 {
-    /// <summary>Avatar が参照する FBX の ModelImporter 設定を検査するビルトインチェックです。</summary>
+    /// <summary>
+    /// 対象が参照する FBX の ModelImporter 設定を検査するビルトインチェックです。
+    /// Avatar 付き Animator を持たないプロップでは、リグ (animationType = Human) は検査・修正しません。
+    /// </summary>
     internal sealed class FbxImportSettingsCheck : AvatarCheckDefinition
     {
         public override string CheckId => "com.hidano.avatarsetuptool.fbx-import-settings";
         public override string DisplayName => "FBX Import Settings";
-        public override string Description => "Avatar の元 FBX に必要な ModelImporter 設定を検査します。";
+        public override string Description => "対象の元 FBX に必要な ModelImporter 設定を検査します (プロップではリグ設定を除外)。";
         public override CheckSeverity DefaultSeverity => CheckSeverity.Recommended;
         public override bool SupportsFix => true;
 
@@ -21,13 +24,14 @@ namespace Hidano.AvatarSetupTool.Editor
 
             var findings = new List<CheckFinding>();
             var hasFailure = false;
-            foreach (var avatar in context.Avatars)
+            var requireHumanoid = !context.IsProp;
+            foreach (var target in context.Targets)
             {
-                var assetPath = context.ResolveModelAssetPath(avatar);
+                var assetPath = context.ResolveModelAssetPath(target);
                 if (string.IsNullOrEmpty(assetPath))
                 {
                     findings.Add(new CheckFinding(
-                        GetHierarchyPath(avatar.transform, context.Root.transform),
+                        GetHierarchyPath(target.transform, context.Root.transform),
                         "元 FBX を特定できないため検査をスキップします。"));
                     continue;
                 }
@@ -49,7 +53,7 @@ namespace Hidano.AvatarSetupTool.Editor
                         $"isReadable が無効です (現在値: false / 期待値: true)。"));
                 }
 
-                if (importer.animationType != ModelImporterAnimationType.Human)
+                if (requireHumanoid && importer.animationType != ModelImporterAnimationType.Human)
                 {
                     hasFailure = true;
                     findings.Add(new CheckFinding(
@@ -81,13 +85,14 @@ namespace Hidano.AvatarSetupTool.Editor
             var skipped = new List<CheckFinding>();
             var processedAssetPaths = new HashSet<string>(StringComparer.Ordinal);
 
-            foreach (var avatar in context.Context.Avatars)
+            var requireHumanoid = !context.Context.IsProp;
+            foreach (var target in context.Context.Targets)
             {
-                var assetPath = context.Context.ResolveModelAssetPath(avatar);
+                var assetPath = context.Context.ResolveModelAssetPath(target);
                 if (string.IsNullOrEmpty(assetPath))
                 {
                     skipped.Add(new CheckFinding(
-                        GetHierarchyPath(avatar.transform, context.Context.Root.transform),
+                        GetHierarchyPath(target.transform, context.Context.Root.transform),
                         "元 FBX を特定できないため修正をスキップしました。"));
                     continue;
                 }
@@ -112,7 +117,7 @@ namespace Hidano.AvatarSetupTool.Editor
                     changed = true;
                 }
 
-                if (importer.animationType != ModelImporterAnimationType.Human)
+                if (requireHumanoid && importer.animationType != ModelImporterAnimationType.Human)
                 {
                     importer.animationType = ModelImporterAnimationType.Human;
                     fixedCount++;
