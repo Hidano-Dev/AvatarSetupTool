@@ -74,20 +74,20 @@ namespace Hidano.AvatarSetupTool.Editor
             }
         }
 
-        /// <summary>Avatar 付き Animator ごとに元 FBX のヘッダメタデータを読み取ってキャッシュする。</summary>
+        /// <summary>
+        /// 対象単位 (Avatar 付き Animator、無ければルート全体) ごとに元 FBX のヘッダメタデータを
+        /// 読み取ってキャッシュする。
+        /// </summary>
         private void Collect(GameObject target)
         {
             cachedTarget = target;
             entries = new List<Entry>();
-            foreach (var animator in target.GetComponentsInChildren<Animator>(true))
+            foreach (var unit in InspectionTargetResolver.Resolve(target))
             {
-                if (animator == null || animator.avatar == null)
-                    continue;
-
                 CaptureDebugInfo.FbxSummary summary;
                 try
                 {
-                    summary = CaptureDebugInfo.ReadFbxSummary(animator);
+                    summary = CaptureDebugInfo.ReadFbxSummary(unit);
                 }
                 catch (Exception e)
                 {
@@ -97,7 +97,7 @@ namespace Hidano.AvatarSetupTool.Editor
 
                 entries.Add(new Entry
                 {
-                    TargetName = animator.gameObject.name,
+                    TargetName = unit.name,
                     Summary = summary,
                 });
             }

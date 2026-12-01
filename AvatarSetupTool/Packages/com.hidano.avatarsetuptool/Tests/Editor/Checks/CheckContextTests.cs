@@ -81,6 +81,52 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
         }
 
         [Test]
+        public void Context_WithoutAvatar_TreatsRootAsSingleTarget()
+        {
+            var root = new GameObject("Prop");
+            var child = new GameObject("Mesh");
+            child.transform.SetParent(root.transform);
+            child.AddComponent<Animator>(); // Avatar 無しの Animator は対象に数えない
+
+            try
+            {
+                var context = new CheckContext(root);
+
+                Assert.That(context.IsProp, Is.True);
+                Assert.That(context.Avatars, Is.Empty);
+                Assert.That(context.Targets, Is.EqualTo(new[] { root }));
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+            }
+        }
+
+        [Test]
+        public void Context_WithAvatar_TargetsAreAvatarObjects()
+        {
+            var root = new GameObject("Root");
+            var child = new GameObject("Avatar");
+            child.transform.SetParent(root.transform);
+            var animator = child.AddComponent<Animator>();
+            var avatar = AvatarBuilder.BuildGenericAvatar(child, string.Empty);
+            animator.avatar = avatar;
+
+            try
+            {
+                var context = new CheckContext(root);
+
+                Assert.That(context.IsProp, Is.False);
+                Assert.That(context.Targets, Is.EqualTo(new[] { child }));
+            }
+            finally
+            {
+                Object.DestroyImmediate(avatar);
+                Object.DestroyImmediate(root);
+            }
+        }
+
+        [Test]
         public void Context_RejectsNullRoot()
         {
             Assert.Throws<System.ArgumentNullException>(() => new CheckContext(null));

@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Humanoid リグを持たないプロップなどもチェック・撮影の対象にできるようにした。対象内に Avatar 付き Animator が 1 つも無い場合は、ルート全体を 1 つの対象として扱う (`<Target>` はルート名になる)
+- `CheckContext` に `Targets` (検査単位の GameObject。Avatar 付き Animator が無ければ Root 自身) と `IsProp`、`ResolveModelAssetPath(GameObject)` を追加した
+
+### Changed
+
+- 首 (Neck / Head) ボーンが取れない対象では顔アップ (BS) を撮らず、全身だけを撮影するようにした。従来はバウンズ上部から首位置を推定して撮影していた (Generic リグのアバターも同様に全身のみになる)。顔アップだけを選択していて撮影できるものが無い場合はエラーにする
+- FBX Import Settings チェックは、プロップ (Avatar 付き Animator が無い対象) では animationType = Human を検査・修正しないようにした (isReadable / importBlendShapeNormals は従来どおり)
+- チェック対象に Avatar 付き Animator が無くてもチェックを実行できるようにした
+
 ## [0.11.0] - 2026-08-15
 
 ### Added

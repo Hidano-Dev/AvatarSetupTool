@@ -45,7 +45,8 @@ namespace Hidano.AvatarSetupTool.Editor
     /// <see cref="Capture"/> を直接呼べば CLI (-executeMethod 等) からも実行できる。
     ///
     /// - 撮影対象: Project の FBX / Prefab、または Hierarchy 上の GameObject (編集中の状態を複製して撮影)
-    /// - 対象内の Avatar 付き Animator をすべて撮影。見つからなければエラーを返す
+    /// - 対象内の Avatar 付き Animator をすべて撮影。1 つも無ければルート全体を 1 体として撮影する (プロップ等)
+    /// - 首 (Neck / Head) ボーンが取れないターゲットは顔アップを省略し、全身だけを撮影する
     /// - カメラは並行投影。背景はグレー一色に、1m 間隔の主線 + 10cm 間隔の細線のグリッドを描画
     /// - 全身は高さ基準の固定構図で、横に広いモデルは画像のアスペクト比を横に広げて収める
     /// - 実行前に GPU テクスチャ上限とメモリ使用量を見積もり、超過する場合は撮影せずエラーを返す
@@ -171,23 +172,41 @@ namespace Hidano.AvatarSetupTool.Editor
 
                 instance.transform.position = Vector3.zero;
 
-                var targets = instance.GetComponentsInChildren<Animator>(true)
-                    .Where(animator => animator.avatar != null)
-                    .ToArray();
-                if (targets.Length == 0)
+                if (instance.GetComponentsInChildren<Renderer>(true).Length == 0)
                 {
-                    return CaptureResult.Fail(
-                        $"Avatar が設定された Animator が見つかりませんでした: {modelName}");
+                    return CaptureResult.Fail($"描画できる Renderer が見つかりませんでした: {modelName}");
                 }
 
-                // 事前チェック: 全ターゲットの構図を先に確定し、GPU 上限とメモリ見積もりを検証する
-                var views = new (ViewSpec Full, ViewSpec Face)[targets.Length];
+                // Avatar 付き Animator ごとに撮影する。無ければルート全体を 1 体として撮影する (プロップ等)
+                var targets = InspectionTargetResolver.Resolve(instance);
+
+                // 事前チェック: 全ターゲットの構図を先に確定し、GPU 上限とメモリ見積もりを検証する。
+                // 首ボーンが取れないターゲットは顔アップを外した実効設定で全身だけを撮る
+                var views = new (ViewSpec Full, ViewSpec Face, CaptureSettings Settings)[targets.Length];
                 for (var i = 0; i < targets.Length; i++)
                 {
-                    views[i] = ComputeViews(targets[i], targets[i].gameObject, stillHeight, videoHeight);
+                    var (full, face, hasFace) = ComputeViews(targets[i], stillHeight, videoHeight);
+                    var targetSettings = settings;
+                    if (!hasFace && settings.CaptureFace)
+                    {
+                        targetSettings = settings.WithoutFace();
+                        Debug.LogWarning(
+                            $"[AvatarSetupTool] 首 (Neck / Head) ボーンが取得できないため、顔アップを省略して全身のみ撮影します: {targets[i].name}");
+                    }
+
+                    views[i] = (full, face, targetSettings);
                 }
 
-                var memoryError = ValidateMemory(views, settings);
+                if ((settings.exportStillImages || settings.CaptureVideo)
+                    && settings.ViewCount > 0
+                    && views.All(view => view.Settings.ViewCount == 0))
+                {
+                    return CaptureResult.Fail(
+                        "顔アップのみが選択されていますが、首 (Neck / Head) ボーンが見つからないため撮影できません。"
+                        + "全身の方向を選択してください。");
+                }
+
+                var memoryError = ValidateMemory(views);
                 if (memoryError != null)
                 {
                     return CaptureResult.Fail(memoryError);
@@ -215,12 +234,6 @@ namespace Hidano.AvatarSetupTool.Editor
                         settings);
                 }
 
-                var bothViews = settings.CaptureFull && settings.CaptureFace;
-                var stillPattern = EffectivePattern(
-                    settings.fileNamePattern, targets.Length > 1, forStill: true, bothViews: bothViews);
-                var videoPattern = EffectivePattern(
-                    settings.fileNamePattern, targets.Length > 1, forStill: false, bothViews: bothViews);
-
                 var videoFormat = settings.VideoFormat;
                 var captureStills = settings.exportStillImages;
                 var makeGif = videoFormat == CaptureVideoFormat.Gif;
@@ -228,26 +241,41 @@ namespace Hidano.AvatarSetupTool.Editor
                     || videoFormat == CaptureVideoFormat.ProRes422;
                 var usedNames = new HashSet<string>();
                 var videoFrameCount = Mathf.RoundToInt(VideoFrameRate * settings.SecondsPerRotation);
-                var selectedDirectionCount = settings.SelectedDirectionCount(false)
-                    + settings.SelectedDirectionCount(true);
-                // 方向ごとに PNG と GIF フレームをそれぞれ 1 ステップとして数える
-                var stepsPerTarget = selectedDirectionCount * ((captureStills ? 1 : 0) + (makeGif ? 1 : 0))
-                    + (isTurntable ? videoFrameCount * settings.ViewCount : 0);
-                var total = targets.Length * stepsPerTarget;
+
+                // 方向ごとに PNG と GIF フレームをそれぞれ 1 ステップとして数える。
+                // 顔アップを省略するターゲットがあるため、ターゲットごとの実効設定で合算する
+                var pngCount = 0;
+                var videoCount = 0;
+                var total = 0;
+                foreach (var view in views)
+                {
+                    var directions = view.Settings.SelectedDirectionCount(false)
+                        + view.Settings.SelectedDirectionCount(true);
+                    pngCount += captureStills ? directions : 0;
+                    videoCount += settings.CaptureVideo ? view.Settings.ViewCount : 0;
+                    total += directions * ((captureStills ? 1 : 0) + (makeGif ? 1 : 0))
+                        + (isTurntable ? videoFrameCount * view.Settings.ViewCount : 0);
+                }
+
                 var step = 0;
                 for (var t = 0; t < targets.Length; t++)
                 {
-                    var animator = targets[t];
-                    var target = animator.gameObject;
+                    var target = targets[t];
                     var captureName = MakeUniqueName(CaptureFileName.Sanitize(target.name), usedNames);
 
                     // 対象の Animator 配下だけを描画し、他の Animator と混ざらないようにする
+                    // (プロップとしてルート全体を撮る場合はすべて描画される)
                     foreach (var renderer in allRenderers)
                     {
                         renderer.enabled = renderer.transform.IsChildOf(target.transform);
                     }
 
-                    var (fullView, faceView) = views[t];
+                    var (fullView, faceView, targetSettings) = views[t];
+                    var bothViews = targetSettings.CaptureFull && targetSettings.CaptureFace;
+                    var stillPattern = EffectivePattern(
+                        settings.fileNamePattern, targets.Length > 1, forStill: true, bothViews: bothViews);
+                    var videoPattern = EffectivePattern(
+                        settings.fileNamePattern, targets.Length > 1, forStill: false, bothViews: bothViews);
 
                     string ResolveName(string pattern, string direction, string viewLabel, int width, int height)
                         => CaptureFileName.Resolve(
@@ -259,8 +287,8 @@ namespace Hidano.AvatarSetupTool.Editor
                     using (var backdrop = new GridBackdrop(
                         preview, fullView, faceView, forStills: captureStills, forVideo: settings.CaptureVideo))
                     {
-                        var fullGifFrames = new List<Color32[]>(settings.SelectedDirectionCount(false));
-                        var faceGifFrames = new List<Color32[]>(settings.SelectedDirectionCount(true));
+                        var fullGifFrames = new List<Color32[]>(targetSettings.SelectedDirectionCount(false));
+                        var faceGifFrames = new List<Color32[]>(targetSettings.SelectedDirectionCount(true));
 
                         // 方向ごとの描画が要るのは静止画と GIF だけ。
                         // ターンテーブル動画 (MP4 / ProRes) は下の連続回転で撮るためこのループを回さない
@@ -269,8 +297,8 @@ namespace Hidano.AvatarSetupTool.Editor
                             directionIndex++)
                         {
                             var (dirName, yaw) = Directions[directionIndex];
-                            var fullSelected = settings.IsDirectionSelected(false, directionIndex);
-                            var faceSelected = settings.IsDirectionSelected(true, directionIndex);
+                            var fullSelected = targetSettings.IsDirectionSelected(false, directionIndex);
+                            var faceSelected = targetSettings.IsDirectionSelected(true, directionIndex);
                             if (!fullSelected && !faceSelected)
                             {
                                 continue;
@@ -339,7 +367,7 @@ namespace Hidano.AvatarSetupTool.Editor
                                 return CaptureResult.Cancel();
                             }
 
-                            if (settings.CaptureFull)
+                            if (targetSettings.CaptureFull)
                             {
                                 GifWriter.Write(
                                     Path.Combine(outputDir, ResolveName(videoPattern, null, "full",
@@ -348,7 +376,7 @@ namespace Hidano.AvatarSetupTool.Editor
                                     GifFrameDelayCentiseconds);
                             }
 
-                            if (settings.CaptureFace)
+                            if (targetSettings.CaptureFace)
                             {
                                 GifWriter.Write(
                                     Path.Combine(outputDir, ResolveName(videoPattern, null, "BS",
@@ -360,11 +388,11 @@ namespace Hidano.AvatarSetupTool.Editor
                         else if (isTurntable)
                         {
                             var extension = videoFormat == CaptureVideoFormat.Mp4 ? ".mp4" : ".mov";
-                            var fullPath = settings.CaptureFull
+                            var fullPath = targetSettings.CaptureFull
                                 ? Path.Combine(outputDir, ResolveName(videoPattern, null, "full",
                                     fullView.VideoWidth, fullView.VideoHeight) + extension)
                                 : null;
-                            var facePath = settings.CaptureFace
+                            var facePath = targetSettings.CaptureFace
                                 ? Path.Combine(outputDir, ResolveName(videoPattern, null, "BS",
                                     faceView.VideoWidth, faceView.VideoHeight) + extension)
                                 : null;
@@ -380,8 +408,8 @@ namespace Hidano.AvatarSetupTool.Editor
                 }
 
                 Debug.Log($"[AvatarSetupTool] {modelName}: "
-                    + $"{OutputSummary(settings, targets.Length, selectedDirectionCount)}を保存しました: {outputDir}");
-                UpdateTimeCalibration(stopwatch.Elapsed.TotalSeconds, EstimateSecondsForViews(views, settings));
+                    + $"{OutputSummary(settings, pngCount, videoCount)}を保存しました: {outputDir}");
+                UpdateTimeCalibration(stopwatch.Elapsed.TotalSeconds, EstimateSecondsForViews(views));
                 return new CaptureResult { Success = true, OutputDirectory = outputDir };
             }
             catch (OperationCanceledException)
@@ -403,15 +431,14 @@ namespace Hidano.AvatarSetupTool.Editor
         }
 
         /// <summary>保存内容のログ用サマリー (例: "PNG 8 枚と MP4 1 本")。</summary>
-        private static string OutputSummary(CaptureSettings settings, int targetCount, int selectedDirectionCount)
+        private static string OutputSummary(CaptureSettings settings, int pngCount, int videoCount)
         {
             var parts = new List<string>(3);
             if (settings.exportStillImages)
             {
-                parts.Add($"PNG {targetCount * selectedDirectionCount} 枚");
+                parts.Add($"PNG {pngCount} 枚");
             }
 
-            var videoCount = targetCount * settings.ViewCount;
             switch (settings.VideoFormat)
             {
                 case CaptureVideoFormat.Mp4:
@@ -582,7 +609,7 @@ namespace Hidano.AvatarSetupTool.Editor
             var stillSize = settings.NormalizedImageSize;
             var videoSize = settings.NormalizedVideoSize;
             var view = new ViewSpec(Vector3.zero, 1f, 0f, stillSize, stillSize, videoSize, videoSize);
-            return EstimateSecondsForViews(new[] { (view, view) }, settings) * TimeCalibrationFactor;
+            return EstimateSecondsForViews(new[] { (view, view, settings) }) * TimeCalibrationFactor;
         }
 
         /// <summary>
@@ -590,12 +617,12 @@ namespace Hidano.AvatarSetupTool.Editor
         /// 撮影後の較正 (<see cref="UpdateTimeCalibration"/>) が同じモデルを共有する。
         /// </summary>
         private static double EstimateSecondsForViews(
-            (ViewSpec Full, ViewSpec Face)[] views, CaptureSettings settings)
+            (ViewSpec Full, ViewSpec Face, CaptureSettings Settings)[] views)
         {
-            var frames = Mathf.RoundToInt(VideoFrameRate * settings.SecondsPerRotation);
             var seconds = 0.0;
-            foreach (var (full, face) in views)
+            foreach (var (full, face, settings) in views)
             {
+                var frames = Mathf.RoundToInt(VideoFrameRate * settings.SecondsPerRotation);
                 foreach (var (view, capture, isFace) in new[]
                 {
                     (full, settings.CaptureFull, false),
@@ -740,12 +767,12 @@ namespace Hidano.AvatarSetupTool.Editor
         /// GPU のテクスチャ上限と、処理中に確保するメモリの見積もりを検証する。
         /// 問題があればエラーメッセージを、無ければ null を返す。
         /// </summary>
-        private static string ValidateMemory((ViewSpec Full, ViewSpec Face)[] views, CaptureSettings settings)
+        private static string ValidateMemory((ViewSpec Full, ViewSpec Face, CaptureSettings Settings)[] views)
         {
             var maxTextureSize = SystemInfo.maxTextureSize;
             long peak = 0;
             long gifAccumulated = 0;
-            foreach (var (full, face) in views)
+            foreach (var (full, face, settings) in views)
             {
                 long gifFramePixels = 0;
                 foreach (var (view, capture) in new[]
@@ -879,8 +906,8 @@ namespace Hidano.AvatarSetupTool.Editor
         /// 縮小せず画像のアスペクト比を横に広げて収める。高さの解像度は常に固定。
         /// 静止画と動画は同じ画角のまま、それぞれの指定高さ (stillHeight / videoHeight) で出力する。
         /// </summary>
-        private static (ViewSpec Full, ViewSpec Face) ComputeViews(
-            Animator animator, GameObject target, int stillHeight, int videoHeight)
+        private static (ViewSpec Full, ViewSpec Face, bool HasFace) ComputeViews(
+            GameObject target, int stillHeight, int videoHeight)
         {
             target.transform.rotation = Quaternion.Euler(0f, Directions[0].Yaw, 0f);
             var bounds = CalculateBounds(target);
@@ -894,12 +921,12 @@ namespace Hidano.AvatarSetupTool.Editor
                 ToEven(Mathf.RoundToInt(stillHeight * aspect)), stillHeight,
                 ToEven(Mathf.RoundToInt(videoHeight * aspect)), videoHeight);
 
-            var (faceCenter, faceSize) = GetFaceView(animator, bounds);
+            var (faceCenter, faceSize, hasFace) = GetFaceView(target.GetComponent<Animator>(), bounds);
             var face = new ViewSpec(
                 new Vector3(axis.x, faceCenter.y, axis.z), faceSize, radius,
                 stillHeight, stillHeight, videoHeight, videoHeight);
 
-            return (full, face);
+            return (full, face, hasFace);
         }
 
         /// <summary>H.264 は解像度が偶数である必要があるため、最も近い偶数へ切り上げる。</summary>
@@ -923,11 +950,13 @@ namespace Hidano.AvatarSetupTool.Editor
         /// 顔アップの構図を求める。
         /// 首 (Neck) ジョイントを画像中心に置き、頭頂のメッシュ (バウンズ上端) が
         /// 画像上端から高さの <see cref="FacePaddingRatio"/> 分の余白に収まるサイズを返す。
+        /// 首ボーンが取れない (Humanoid でない・Animator が無い) 場合は Found=false を返す。
+        /// このとき呼び出し側は顔アップを撮らないが、構図自体はバウンズ上部からの推定値で埋めておく。
         /// </summary>
-        private static (Vector3 Center, float OrthoSize) GetFaceView(Animator animator, Bounds bounds)
+        private static (Vector3 Center, float OrthoSize, bool Found) GetFaceView(Animator animator, Bounds bounds)
         {
             Transform neck = null;
-            if (animator.isHuman)
+            if (animator != null && animator.isHuman)
             {
                 neck = animator.GetBoneTransform(HumanBodyBones.Neck);
                 if (neck == null)
@@ -943,8 +972,6 @@ namespace Hidano.AvatarSetupTool.Editor
             }
             else
             {
-                Debug.LogWarning(
-                    $"[AvatarSetupTool] Neck ボーンが取得できないため、バウンズ上部 {FaceFallbackHeightRatio:P0} を首位置とみなします: {animator.gameObject.name}");
                 neckPosition = new Vector3(
                     bounds.center.x,
                     bounds.max.y - bounds.size.y * FaceFallbackHeightRatio,
@@ -955,7 +982,7 @@ namespace Hidano.AvatarSetupTool.Editor
             // FacePaddingRatio (= 2 * orthoSize * FacePaddingRatio) の余白を確保する。
             var neckToTop = Mathf.Max(bounds.max.y - neckPosition.y, bounds.size.y * 0.05f);
             var orthoSize = neckToTop / (1f - FacePaddingRatio * 2f);
-            return (neckPosition, orthoSize);
+            return (neckPosition, orthoSize, neck != null);
         }
 
         private static void Warmup(PreviewRenderUtility preview, Bounds bounds)

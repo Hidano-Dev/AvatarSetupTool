@@ -326,10 +326,8 @@ namespace Hidano.AvatarSetupTool.Editor
 
         private CheckRunReport RunChecksOnRoot(GameObject root, string sourceAssetPath)
         {
+            // Avatar 付き Animator が無い対象 (プロップなど) はルート全体を 1 つの対象として検査する
             var context = new CheckContext(root, sourceAssetPath);
-            if (context.Avatars.Count == 0)
-                throw new InvalidOperationException("Avatar 付き Animator が見つかりません。");
-
             return CheckRunner.Run(catalog.Items, context);
         }
 
@@ -340,30 +338,8 @@ namespace Hidano.AvatarSetupTool.Editor
             if (catalog == null)
                 return "チェック項目が読み込まれていません。再読み込みしてください。";
 
-            if (EditorUtility.IsPersistent(target))
-            {
-                // アセット上の Animator を直接確認する。プレビューシーン生成は実行時だけ行う。
-                if (CountAvatarAnimators(target) == 0)
-                    return "チェック対象に Avatar 付き Animator がありません。";
-            }
-            else if (CountAvatarAnimators(target) == 0)
-            {
-                return "チェック対象に Avatar 付き Animator がありません。";
-            }
-
+            // Avatar 付き Animator の有無は問わない (無い場合はプロップとしてルート全体を検査する)
             return null;
-        }
-
-        private static int CountAvatarAnimators(GameObject root)
-        {
-            var count = 0;
-            foreach (var animator in root.GetComponentsInChildren<Animator>(true))
-            {
-                if (animator != null && animator.avatar != null)
-                    count++;
-            }
-
-            return count;
         }
 
         private void DrawSummary()

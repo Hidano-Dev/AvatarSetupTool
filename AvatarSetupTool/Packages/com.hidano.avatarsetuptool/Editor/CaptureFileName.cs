@@ -19,7 +19,7 @@ namespace Hidano.AvatarSetupTool.Editor
         public static readonly (string Token, string Description)[] Wildcards =
         {
             ("<Model>", "アセット・GameObject 名"),
-            ("<Target>", "Animator オブジェクト名"),
+            ("<Target>", "Animator オブジェクト名 (無ければルート名)"),
             ("<Direction>", "方向 (正面 0 起点の度数 000〜315。動画では空)"),
             ("<Resolution>", "出力解像度 (幅x高さ)"),
             ("<Date>", "日付 (yyyy-MM-dd)"),

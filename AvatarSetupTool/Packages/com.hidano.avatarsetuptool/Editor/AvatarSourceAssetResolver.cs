@@ -23,16 +23,16 @@ namespace Hidano.AvatarSetupTool.Editor
             return original == null ? null : AssetDatabase.GetAssetPath(original);
         }
 
-        internal static (string Path, int MeshCount, int TotalMeshes) FindModelAssetPath(Animator animator)
+        internal static (string Path, int MeshCount, int TotalMeshes) FindModelAssetPath(GameObject target)
         {
             var counts = new Dictionary<string, int>();
             var total = 0;
-            if (animator == null)
+            if (target == null)
             {
                 return (null, 0, 0);
             }
 
-            foreach (var renderer in animator.GetComponentsInChildren<Renderer>(true))
+            foreach (var renderer in target.GetComponentsInChildren<Renderer>(true))
             {
                 var mesh = MeshOf(renderer);
                 if (mesh == null)

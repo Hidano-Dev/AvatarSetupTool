@@ -117,6 +117,17 @@ namespace Hidano.AvatarSetupTool.Editor
         /// <summary>撮影する構図の数 (0〜2)。</summary>
         public int ViewCount => (CaptureFull ? 1 : 0) + (CaptureFace ? 1 : 0);
 
+        /// <summary>
+        /// 顔アップの方向選択だけを外した複製を返す。首ボーンが無い対象 (プロップなど) で
+        /// 全身だけを撮るための、ターゲット単位の実効設定に使う。元の設定は変更しない。
+        /// </summary>
+        internal CaptureSettings WithoutFace()
+        {
+            var copy = (CaptureSettings)MemberwiseClone();
+            copy.faceDirectionMask = 0;
+            return copy;
+        }
+
         /// <summary>指定ビューで選択されている方向数。</summary>
         public int SelectedDirectionCount(bool face)
         {
