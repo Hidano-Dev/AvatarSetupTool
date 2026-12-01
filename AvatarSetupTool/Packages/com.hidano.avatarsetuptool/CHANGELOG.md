@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-02
+
 ### Added
 
 - Humanoid リグを持たないプロップなどもチェック・撮影の対象にできるようにした。対象内に Avatar 付き Animator が 1 つも無い場合は、ルート全体を 1 つの対象として扱う (`<Target>` はルート名になる)
