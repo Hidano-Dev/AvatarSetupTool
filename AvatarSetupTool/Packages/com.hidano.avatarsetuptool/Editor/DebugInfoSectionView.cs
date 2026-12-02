@@ -9,7 +9,7 @@ namespace Hidano.AvatarSetupTool.Editor
     /// チェック対象モデルの出所デバッグ情報 (元 FBX のパス・エクスポート情報・作成者) を
     /// 統合チェックウィンドウへ表示するセクション。FBX ヘッダの読み取りは対象が変わった
     /// ときだけ行い、結果をキャッシュする。
-    /// exported が古い場合は文字色で強調する (30 分以上=黄 / 24 時間以上=赤太字)。
+    /// exported が古い場合は文字色で強調する (30 分以上=黄 / 24 時間以上=赤)。
     /// </summary>
     internal sealed class DebugInfoSectionView
     {
@@ -176,18 +176,21 @@ namespace Hidano.AvatarSetupTool.Editor
 
         private static GUIStyle StaleValueStyle
             => staleValueStyle ?? (staleValueStyle = MakeColoredStyle(
-                CheckSeverityUi.GetColor(CheckSeverity.Recommended), FontStyle.Normal));
+                CheckSeverityUi.GetColor(CheckSeverity.Recommended)));
 
         private static GUIStyle VeryStaleValueStyle
             => veryStaleValueStyle ?? (veryStaleValueStyle = MakeColoredStyle(
-                CheckSeverityUi.GetColor(CheckSeverity.Required), FontStyle.Bold));
+                CheckSeverityUi.GetColor(CheckSeverity.Required)));
 
-        private static GUIStyle MakeColoredStyle(Color color, FontStyle fontStyle)
+        /// <summary>
+        /// 文字色だけを変えたスタイル。太字はエディタの Bold フォントに日本語グリフが無く、
+        /// 「日前」などの和文だけフォールバックフォントで描かれて太さが不揃いになるため使わない。
+        /// </summary>
+        private static GUIStyle MakeColoredStyle(Color color)
         {
             var style = new GUIStyle(EditorStyles.label)
             {
                 wordWrap = true,
-                fontStyle = fontStyle,
             };
             style.normal.textColor = color;
             style.hover.textColor = color;

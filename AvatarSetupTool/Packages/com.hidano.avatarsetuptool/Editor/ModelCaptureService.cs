@@ -57,6 +57,32 @@ namespace Hidano.AvatarSetupTool.Editor
         private const int GifFrameDelayCentiseconds = 200;
 
         /// <summary>
+        /// ターンテーブル動画の開始ヨー角の正面からのオフセット (度)。正面の 90 度手前 (側面) から始める。
+        /// </summary>
+        private const float TurntableStartOffsetDegrees = -90f;
+
+        /// <summary>
+        /// ターンテーブル動画で回す総角度 (度)。側面 → 正面 (90 度) → 1 周 (360 度) → 反対側の側面 (90 度)。
+        /// 一番見たい正面付近が動画の先頭・末尾に来ないよう、正面を挟む位置から始めて終わる。
+        /// </summary>
+        private const float TurntableSweepDegrees = 540f;
+
+        /// <summary>
+        /// ターンテーブル動画のフレーム数。回転速度 (1 周あたりの秒数) を保ったまま
+        /// <see cref="TurntableSweepDegrees"/> を回し、終端の側面も含めるため 1 フレーム足す。
+        /// </summary>
+        internal static int TurntableFrameCount(float secondsPerRotation)
+        {
+            return TurntableSweepFrames(secondsPerRotation) + 1;
+        }
+
+        private static int TurntableSweepFrames(float secondsPerRotation)
+        {
+            return Mathf.Max(1, Mathf.RoundToInt(
+                VideoFrameRate * secondsPerRotation * TurntableSweepDegrees / 360f));
+        }
+
+        /// <summary>
         /// H.264 の実装上の解像度上限。規格上は Level 6 で 8192x4320 まで定義されているが、
         /// Unity の MediaEncoder が使う Windows の Media Foundation エンコーダは
         /// Level 5.2 相当 (4096x2304、約 940 万ピクセル) までしか受け付けない。
@@ -240,7 +266,7 @@ namespace Hidano.AvatarSetupTool.Editor
                 var isTurntable = videoFormat == CaptureVideoFormat.Mp4
                     || videoFormat == CaptureVideoFormat.ProRes422;
                 var usedNames = new HashSet<string>();
-                var videoFrameCount = Mathf.RoundToInt(VideoFrameRate * settings.SecondsPerRotation);
+                var videoFrameCount = TurntableFrameCount(settings.SecondsPerRotation);
 
                 // 方向ごとに PNG と GIF フレームをそれぞれ 1 ステップとして数える。
                 // 顔アップを省略するターゲットがあるため、ターゲットごとの実効設定で合算する
@@ -556,7 +582,7 @@ namespace Hidano.AvatarSetupTool.Editor
                 ? stillPixels / 4 * (fullDirectionCount + faceDirectionCount)
                 : 0L;
 
-            var frames = (long)Mathf.RoundToInt(VideoFrameRate * settings.SecondsPerRotation);
+            var frames = (long)TurntableFrameCount(settings.SecondsPerRotation);
             switch (settings.VideoFormat)
             {
                 case CaptureVideoFormat.Gif:
@@ -622,7 +648,7 @@ namespace Hidano.AvatarSetupTool.Editor
             var seconds = 0.0;
             foreach (var (full, face, settings) in views)
             {
-                var frames = Mathf.RoundToInt(VideoFrameRate * settings.SecondsPerRotation);
+                var frames = TurntableFrameCount(settings.SecondsPerRotation);
                 foreach (var (view, capture, isFace) in new[]
                 {
                     (full, settings.CaptureFull, false),
@@ -1255,6 +1281,7 @@ namespace Hidano.AvatarSetupTool.Editor
 
         /// <summary>
         /// モデルを連続回転させながらターンテーブル動画 (MP4 / ProRes MOV) を書き出す。
+        /// 側面から始めて正面 → 1 周 → 反対側の側面まで (計 1.5 周) 回す。
         /// 構図は ComputeViews が返した固定構図をそのまま使う。パスが null の構図はスキップする。
         /// キャンセルされた場合は書きかけの動画ファイルを削除して true を返す。
         /// </summary>
@@ -1265,6 +1292,8 @@ namespace Hidano.AvatarSetupTool.Editor
         {
             var label = format == CaptureVideoFormat.Mp4 ? "MP4" : "ProRes";
             var canceled = false;
+            // 終端フレーム (反対側の側面) を含むため、総角度はフレーム間隔 (frameCount - 1) で割る
+            var sweepFrames = Mathf.Max(1, frameCount - 1);
             using (var fullWriter = fullPath == null ? null : CreateVideoWriter(format, fullPath, fullView))
             using (var faceWriter = facePath == null ? null : CreateVideoWriter(format, facePath, faceView))
             {
@@ -1276,8 +1305,10 @@ namespace Hidano.AvatarSetupTool.Editor
                         break;
                     }
 
-                    // PNG/GIF と同じく、正面から左向きへ回転する向き (ヨー角の増加方向)
-                    var yaw = Directions[0].Yaw + 360f * i / frameCount;
+                    // PNG/GIF と同じく左向きへ回転する向き (ヨー角の増加方向)。
+                    // 正面の 90 度手前の側面から始め、正面 → 1 周 → 反対側の側面で終わる
+                    var yaw = Directions[0].Yaw + TurntableStartOffsetDegrees
+                        + TurntableSweepDegrees * i / sweepFrames;
                     target.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
 
                     if (fullWriter != null)
