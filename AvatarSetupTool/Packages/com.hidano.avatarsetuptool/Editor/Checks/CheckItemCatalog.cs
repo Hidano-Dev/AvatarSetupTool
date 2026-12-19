@@ -36,6 +36,7 @@ namespace Hidano.AvatarSetupTool.Editor
             typeof(FbxImportSettingsCheck),
             typeof(TextureMaxSizeCheck),
             typeof(MissingReferenceCheck),
+            typeof(MaterialMissingTextureCheck),
             typeof(TextureCompressionCheck),
             typeof(TextureAlphaTransparencyCheck),
             typeof(DuplicateNodeNameCheck),

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-19
+
+### Added
+
+- チェック項目のデフォルトに「Material の Missing Texture」(警告) を追加した。対象配下の Renderer が参照する Material (Material Variant は親も含む) のテクスチャプロパティに、参照先が Missing のものが無いかを検査する。指摘にはシェーダーでの表示名とプロパティ名、元テクスチャの GUID を表示する。現在のシェーダーが使わないプロパティ (シェーダーを切り替える前の値が残ったもの) の Missing は描画に影響しないため、不合格にはせず情報として表示する
+
 ## [0.13.0] - 2026-12-02
 
 ### Changed

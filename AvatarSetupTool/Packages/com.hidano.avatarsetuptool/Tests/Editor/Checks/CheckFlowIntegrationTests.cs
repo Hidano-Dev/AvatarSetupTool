@@ -11,7 +11,7 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
         private const string Folder = "Assets/CheckFlowIntegrationTests";
 
         /// <summary>ビルトインチェックの件数。アセット由来の項目はこの直後から並ぶ。</summary>
-        private const int BuiltinCount = 8;
+        private const int BuiltinCount = 9;
         private GameObject root;
         private string outputPath;
 
