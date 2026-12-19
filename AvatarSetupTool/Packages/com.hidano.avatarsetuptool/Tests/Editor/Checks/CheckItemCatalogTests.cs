@@ -10,7 +10,7 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
         private const string Folder = "Assets/CheckItemCatalogTests";
 
         /// <summary>ビルトインチェックの件数。アセット由来の項目はこの直後から並ぶ。</summary>
-        private const int BuiltinCount = 8;
+        private const int BuiltinCount = 9;
 
         [SetUp]
         public void SetUp()
@@ -56,6 +56,7 @@ namespace Hidano.AvatarSetupTool.Editor.Tests
                 "com.hidano.avatarsetuptool.fbx-import-settings",
                 "com.hidano.avatarsetuptool.texture-max-size",
                 "com.hidano.avatarsetuptool.missing-reference",
+                "com.hidano.avatarsetuptool.material-missing-texture",
                 "com.hidano.avatarsetuptool.texture-compression",
                 "com.hidano.avatarsetuptool.texture-alpha-transparency",
                 "com.hidano.avatarsetuptool.duplicate-node-name",
